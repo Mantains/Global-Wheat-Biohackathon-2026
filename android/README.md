@@ -27,3 +27,11 @@ adb shell am instrument -w org.globalwheat.field.test/org.globalwheat.field.Libr
 ```
 
 Look for `library=passed`. The custom runner uses an in-memory database and scratch preferences. It exercises record operations and upload policy. It does not test the camera, physical connectivity or live inference. For manual checks turn off automatic uploads before capture and use approved samples only.
+
+For the optional album test on Android 10 or later, run the following after installing both APKs.
+
+```sh
+adb shell am instrument -w -e gallery true org.globalwheat.field.test/org.globalwheat.field.LibraryChecks
+```
+
+Look for both `gallery=passed` and `library=passed`. The test writes a synthetic image via FileProvider, publishes it in Pictures/WheatField, deletes the test record and checks the original bytes before removing its own gallery entry. No analysis job is scheduled. Separately check the camera app on the target device. Cancel once and confirm no new entry appears, then accept one photo and check the album and the selected session.

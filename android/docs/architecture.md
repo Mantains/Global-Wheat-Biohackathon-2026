@@ -6,7 +6,8 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 
 | Area | Entry points | Contract |
 | --- | --- | --- |
-| Capture and navigation | MainActivity, Library, ParameterDialog | Select a project and session. Snapshot the request at intake. Distinguish defaults, pending edits and reruns. |
+| Capture and navigation | MainActivity, CaptureScreen, Library, ParameterDialog | Select a project and session. Snapshot the request at intake. Distinguish defaults, pending edits and reruns. |
+| Photo intake | PhotoIntake, OriginalAlbum | Keep camera and picker results separate. Publish only confirmed camera bytes to the system gallery. Retry album writes independently of the upload queue. |
 | Local records | Store | Normalize to a private JPEG, maintain SQLite links, serialize claims and batch mutations. |
 | Network and secrets | Upload, Gateway, Vault | Check policy before work, scope manual IDs, encrypt the team key and handle retries. |
 | Model contract | Parameters, Prediction, Profile | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |

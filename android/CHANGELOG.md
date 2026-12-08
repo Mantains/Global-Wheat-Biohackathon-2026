@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.7.0 (build 11)
+
+- Camera saves an unmodified original to Pictures/WheatField. Gallery imports keep their existing originals. A failed album write can be retried separately from analysis.
+- Extract Capture controls, photo intake and original storage from MainActivity. Existing app records and exports keep their previous formats.
+
 ## 1.6.2 (build 10)
 
 - Settings displays the packaged version and build code. Build metadata and this history are checked together.

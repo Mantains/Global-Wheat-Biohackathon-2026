@@ -7,10 +7,23 @@ import java.util.*;
 
 /** Framework-only checks, using a private in-memory database and nonexistent UUID file names. */
 public class LibraryChecks extends Instrumentation {
-    @Override public void onCreate(Bundle args) {super.onCreate(args);start();}
+    private boolean testGallery;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        testGallery=args!=null && "true".equals(args.getString("gallery"));
+        start();
+    }
     @Override public void onStart() {
         Bundle report=new Bundle();
-        try {verify(getTargetContext());report.putString("library","passed");finish(-1,report);}
+        try {
+            verify(getTargetContext());
+            report.putString("library","passed");
+            if(testGallery) {
+                GalleryChecks.verify(getTargetContext());
+                report.putString("gallery","passed");
+            }
+            finish(-1,report);
+        }
         catch(Throwable e){report.putString("failure",e.toString());finish(0,report);}
     }
     static void check(boolean value){if(!value)throw new AssertionError();}

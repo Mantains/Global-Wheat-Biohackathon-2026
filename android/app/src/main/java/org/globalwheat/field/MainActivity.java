@@ -7,11 +7,9 @@ import android.graphics.drawable.*;
 import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.*;
-import android.provider.MediaStore;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
-import androidx.core.content.FileProvider;
 import androidx.core.view.*;
 import java.io.*;
 import java.text.SimpleDateFormat;
@@ -28,7 +26,7 @@ public class MainActivity extends Activity {
     LinearLayout nav,footer;
     final Map<Long,CheckBox> recordChecks=new LinkedHashMap<>();
     final List<View> recordEdits=new ArrayList<>();
-    static final int CAMERA=10, PICK=11, ZIP=12;
+    private static final int ZIP=12;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static final ExecutorService thumbs=Executors.newFixedThreadPool(2);
     static final android.util.LruCache<Long,Bitmap> cache=new android.util.LruCache<>(48);
@@ -37,9 +35,10 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     LinearLayout root, body;
     ScrollView scroll;
-    long project, detail, pendingProject, pendingSession;
+    long project, detail, exportProject;
     final Library library=new Library(this);
-    String cameraPath, pendingModel, pendingOptions;
+    final CaptureScreen capture=new CaptureScreen(this);
+    final PhotoIntake intake=new PhotoIntake(this);
     int tab, limit=30;
     volatile int generation;
     final Review review=new Review(this);
@@ -115,16 +114,13 @@ public class MainActivity extends Activity {
         language();library.restore();
         review.focusMasks=prefs.getBoolean("focus",true);
         if(state!=null) {
-            cameraPath=state.getString("camera");
-            pendingProject=state.getLong("target");
-            pendingSession=state.getLong("pendingSession",library.session);
+            exportProject=state.getLong("exportProject");
+            intake.restore(state);
             library.all=state.getBoolean("allSessions");
             library.kind=state.getString("kind");
             limit=state.getInt("limit",30);
             long[] checked=state.getLongArray("checkedRecords");
             if(checked!=null)for(long id:checked)library.selected.add(id);
-            pendingModel=state.getString("model");
-            pendingOptions=state.getString("options","{}");
             tab=state.getInt("tab");
             detail=state.getLong("detail");
             review.restore(state);
@@ -140,19 +136,17 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         draw(false);
+        intake.checkOriginals();
 
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putString("camera",cameraPath);
-        out.putLong("target",pendingProject);
-        out.putLong("pendingSession",pendingSession);
+        out.putLong("exportProject",exportProject);
+        intake.save(out);
         out.putBoolean("allSessions",library.all);
         out.putString("kind",library.kind);
         out.putInt("limit",limit);
         out.putLongArray("checkedRecords",library.selected.stream().mapToLong(Long::longValue).toArray());
-        out.putString("model",pendingModel);
-        out.putString("options",pendingOptions);
         out.putInt("tab",tab);
         out.putLong("detail",detail);
         review.save(out);
@@ -299,7 +293,7 @@ public class MainActivity extends Activity {
             if(tab==2)review.photo(p);else showPhoto(p);
         } else {
             library.bar();
-            if(tab==0) home();
+            if(tab==0) capture.render();
             if(tab==1) queue();
             if(tab==2) review.project();
             if(tab==3) library.tree();
@@ -325,75 +319,6 @@ public class MainActivity extends Activity {
         ScrollView target=scroll;
         if(tab==2)review.restoreScroll(target,y);
         else if(y>0)target.post(()->target.scrollTo(0,y));
-    }
-    void home() {
-        LinearLayout targets=row();round(targets,PAPER,12);pad(targets,3,3);
-        boolean full=prefs.getBoolean("full",false);
-        String selected=full?"full":current(model()).group();
-        String[] options={"wheat head","wheat spikelet","full"};
-        String[] labels={s("Wheat heads","麦穗"),s("Spikelets","小穗"),s("Full profile","综合分析")};
-        for(int i=0;i<options.length;i++) {
-            String target=options[i];
-            boolean active=target.equals(selected);
-            if(i>0)gap(targets,3);
-            TextView choice=button(labels[i],active?GREEN:INK,active?MINT:PAPER,()->{
-                SharedPreferences.Editor edit=prefs.edit().putBoolean("full",target.equals("full"));
-                if(!target.equals("full"))edit.putString("target",target);
-                edit.apply();draw(true);
-            });
-            mark(choice,active);pad(choice,3,6);flex(targets,choice);
-        }
-        block(targets,10);
-        LinearLayout models=row();
-        if(full) {
-            flex(models,text("SPROUT 2",15,INK,true));
-            TextView prompts=button(s("8 requests / photo  ›","每张 8 次请求  ›"),GREEN,WHITE,()->{
-                StringBuilder info=new StringBuilder(s("One ear per photo. These eight prompts are fixed. Choose a single target to edit parameters.","每张照片拍摄一个麦穗。以下八组提示词固定，选择单个目标即可编辑参数。"));
-                for(Profile.Pass pass:Profile.Pass.values())info.append("\n\n").append(passName(pass)).append("  ·  ").append(pass.model()).append("\n").append(pass.prompt());
-                new AlertDialog.Builder(this).setTitle(s("Full profile","综合分析")).setMessage(info)
-                        .setPositiveButton(s("Close","关闭"),null).show();
-            });
-            prompts.setContentDescription(s("View eight fixed prompts per photo","查看每张照片的八组固定提示词"));
-            models.addView(prompts);
-        } else {
-            TextView modelPicker=button(Parameters.title(model())+"  ▾",INK,WHITE,()->choose(null));
-            modelPicker.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);pad(modelPicker,0,4);
-            modelPicker.setContentDescription(s("Model, ","模型，")+Parameters.title(model()));
-            flex(models,modelPicker);gap(models,8);
-            models.addView(button(s("Parameters","参数"),GREEN,WHITE,()->configure(model(),null)));
-        }
-        block(models,4);
-        if(!full)block(text(current(model()).summary()+(model().equals(Gateway.WEVIS)?s("  /  no scores","  /  无分数"):""),14,GRAY,false),0);
-        LinearLayout buttons=row();
-        TextView camera=button(s("Camera","拍照"),INK,BRAND,this::camera);
-        camera.setTextSize(16);camera.setMinHeight(dp(54));
-        camera.setCompoundDrawablesWithIntrinsicBounds(R.drawable.capture,0,0,0);
-        camera.setGravity(Gravity.CENTER);
-        camera.setCompoundDrawablePadding(dp(5));
-        pad(camera,12,8);
-        flex(buttons,camera);gap(buttons,8);
-        TextView gallery=button(s("Gallery","相册"),GREEN,MINT,this::gallery);
-        Drawable photoIcon=getDrawable(R.drawable.gallery).mutate();photoIcon.setTint(GREEN);
-        gallery.setCompoundDrawablesWithIntrinsicBounds(photoIcon,null,null,null);
-        gallery.setMinHeight(dp(54));gallery.setTextSize(16);flex(buttons,gallery);block(buttons,10);
-        long done=photos.stream().filter(Photo::done).count();
-        LinearLayout stats=row();
-        flex(stats,text(autoLabel(),14,GRAY,false));
-        stats.addView(text(done+" / "+photos.size()+s(" analyzed"," 已分析"),14,INK,true));
-        block(stats,12);
-        if(automatic() && !prefs.contains("secret"))block(button(s("Add team key  ›","添加团队密钥  ›"),GREEN,MINT,this::settings),8);
-        if(paused() || done!=photos.size()) {
-            long failed=photos.stream().filter(p->p.state().equals("failed")).count();
-            String pending=(photos.size()-done-failed)+s(" pending"," 待处理");
-            if(failed>0)pending+="  ·  "+failed+s(" failed"," 失败");
-            block(button((paused()?queueState()+"  ·  ":"")+pending+s("   /   Queue  ›","   /   队列  ›"),failed>0?RED:GREEN,PAPER,this::goQueue),8);
-        }
-        divider(14);
-        LinearLayout recent=row();
-        flex(recent,text(s("Records","记录"),19,INK,true));
-        recent.addView(text(photos.size()+s(photos.size()==1?" record":" records"," 条记录"),14,GRAY,false));
-        block(recent,14);
-        records(false);
     }
     void queue() {
         LinearLayout summary=column();round(summary,WHITE,12);pad(summary,16,14);
@@ -839,45 +764,26 @@ public class MainActivity extends Activity {
             }catch(Exception e){toast(s("Could not store the key securely.","无法安全保存密钥。"));}
         });
     }
-    void launch(Intent intent,int code) {
-        pendingProject=project;pendingSession=library.session;
-        Parameters capture=prefs.getBoolean("full",false)?Parameters.profile():current(model());
-        pendingModel=capture.model;
-        pendingOptions=capture.json();
-        try {startActivityForResult(intent,code);}
-        catch(ActivityNotFoundException e) {toast(s("No app can perform this action.","没有应用可以执行此操作。"));}
-    }
-    void camera() {
-        try {
-            File dir=new File(getCacheDir(),"capture");
-            dir.mkdirs();
-            File f=File.createTempFile("photo_",".jpg",dir);
-            cameraPath=f.getPath();
-            Uri uri=FileProvider.getUriForFile(this,getPackageName()+".photos",f);
-            Intent i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-            i.putExtra(MediaStore.EXTRA_OUTPUT,uri);
-            i.setClipData(ClipData.newRawUri("capture",uri));
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            launch(i,CAMERA);
-        } catch(Exception e) { toast(s("Could not open the camera. Check available storage.","无法打开相机，请检查可用存储空间。")); }
-    }
-    void gallery() {
-        launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),PICK);
-    }
     void export() {
         if(db.photos(project).isEmpty()) {toast(s("This project has no photos.","此项目没有照片。"));return;}
-        launch(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WheatField-"+project+"-"+System.currentTimeMillis()+".zip"),ZIP);
+        exportProject=project;
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WheatField-"+project+"-"+System.currentTimeMillis()+".zip");
+        try {startActivityForResult(intent,ZIP);}
+        catch(ActivityNotFoundException e) {toast(s("No app can perform this action.","没有应用可以执行此操作。"));}
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        intake.permissionResult(code,results);
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        File capture=request==CAMERA && cameraPath!=null?new File(cameraPath):null;
-        if(request==CAMERA)cameraPath=null;
-        if(result!=RESULT_OK) { if(capture!=null)capture.delete();return; }
-        long target=pendingProject,session=pendingSession;
-        Parameters selected=Parameters.read(pendingModel,pendingOptions);
-        if(request==ZIP && data!=null && data.getData()!=null) {
+        if(request!=ZIP) {
+            intake.result(request,result,data);
+            return;
+        }
+        long target=exportProject;
+        if(result==RESULT_OK && data!=null && data.getData()!=null) {
             Uri dest=data.getData();
             List<Photo> snapshot=db.photos(target);
             String name=db.projects().get(target);
@@ -888,27 +794,6 @@ public class MainActivity extends Activity {
                     runOnUiThread(()->toast(s("Project ZIP exported.","项目 ZIP 已导出。")));
                 } catch(Exception e) { runOnUiThread(()->toast(s("Export failed. Check permissions and storage.","导出失败，请检查权限和存储空间。"))); }
             });
-            return;
         }
-        List<Uri> uris=new ArrayList<>();
-        if(capture!=null)uris.add(Uri.fromFile(capture));
-        else if(request==PICK && data!=null) {
-            ClipData clip=data.getClipData();
-            if(clip!=null)for(int i=0;i<clip.getItemCount();i++)uris.add(clip.getItemAt(i).getUri());
-            else if(data.getData()!=null)uris.add(data.getData());
-        }
-        if(uris.isEmpty())return;
-        toast(s("Processing ","正在处理 ")+uris.size()+s(" photos"," 张照片"));
-        io.execute(()->{
-            int ok=0;
-            for(Uri uri:uris) {
-                try { db.add(target,session,uri,selected);ok++; }
-                catch(Exception ignored) { /* Report the failed count after the batch. */ }
-            }
-            if(capture!=null)capture.delete();
-            if(ok>0)Upload.schedule(this);
-            String message=s("Saved ","已保存 ")+ok+s(" of "," / ")+uris.size()+(ok==uris.size()?"":s(". Check file formats and storage.","。请检查文件格式和存储空间。"));
-            runOnUiThread(()->{if(!isDestroyed()){draw(false);toast(message);}});
-        });
     }
 }
