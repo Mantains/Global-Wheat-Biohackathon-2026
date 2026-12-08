@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     ScrollView scroll;
     long project, detail, exportProject;
     final Library library=new Library(this);
+    final ModelPicker modelPicker = new ModelPicker(this);
     final ProcessingDialog processing = new ProcessingDialog(this);
     final CaptureScreen capture=new CaptureScreen(this);
     final PhotoIntake intake=new PhotoIntake(this);
@@ -227,7 +228,7 @@ public class MainActivity extends Activity {
         body.addView(v,lp);
     }
     void toast(String msg) { Toast.makeText(this,msg,Toast.LENGTH_LONG).show(); }
-    String model() { return prefs.getString("model",Gateway.SPROUT); }
+    String model() { return ModelPicker.selected(prefs, ModelPicker.visible(prefs)); }
     boolean paused() { return prefs.getBoolean("paused",false); }
     boolean automatic(){return Upload.automatic(prefs);}
     String autoLabel(){return automatic()?s("Auto-upload on","自动上传已开启"):s("Auto-upload off","自动上传已关闭");}
@@ -327,15 +328,18 @@ public class MainActivity extends Activity {
         gap(summary,6);
         long pending=photos.stream().filter(p->!p.done()).count();
         long failures=photos.stream().filter(p->p.state().equals("failed")).count();
+        long incomplete=photos.stream().filter(p->p.state().equals("input")).count();
         long active=photos.stream().filter(p->p.state().equals("active")).count();
         String state=paused() || !prefs.contains("secret")?queueState():active>0?s("Analyzing","分析中"):
                 pending==0?s("Queue empty","队列为空"):automatic()?s("Automatic queue","自动队列"):s("Manual upload","手动上传");
-        summary.addView(text(state+"  ·  "+(pending-failures-active)+s(" waiting"," 等待中")+"  ·  "+failures+s(" failed"," 失败"),14,failures>0?RED:GRAY,false));
+        summary.addView(text(state+"  ·  "+(pending-failures-active-incomplete)+s(" waiting"," 等待中")+"  ·  "+failures+s(" failed"," 失败"),14,failures>0?RED:GRAY,false));
+        if (incomplete > 0) summary.addView(text(incomplete + s(" need input · Edit parameters before upload",
+                " 条需要补充输入，请先编辑参数"),14,RED,true));
         block(summary,12);
         if(automatic())block(text(s("Uploads run in capture order across projects. Pausing lets the current request finish.","所有项目按采集顺序上传。暂停后，当前请求会继续完成。"),14,GRAY,false),8);
         else block(text(s("New photos stay on this phone. Upload waiting records in this project once, or enable Auto-upload in Settings.","新照片只保存在手机上。可单次上传此项目待处理的记录，或在设置中开启自动上传。"),14,GRAY,false),8);
         long[] waiting=photos.stream().filter(p->p.state().equals("waiting") || p.state().equals("active")).mapToLong(Photo::id).sorted().toArray();
-        if(!automatic() && waiting.length>0) {
+        if((!automatic() || active==0) && waiting.length>0) {
             String upload=prefs.contains("secret")?s("Upload once","单次上传")+" · "+waiting.length:s("Add team key","添加团队密钥");
             TextView once=button(upload,INK,BRAND,()->{
                 if(!prefs.contains("secret")){settings();return;}
@@ -363,6 +367,15 @@ public class MainActivity extends Activity {
         records(true);
     }
     String label(Photo p) {
+        if (p.state().equals("input")) return s("Needs input", "待补充输入");
+        if (p.done() && !p.options().spec().instances()) {
+            return switch (p.options().spec().output()) {
+                case CLASSES -> p.heads() + s(" class masks", " 个类别掩膜");
+                case FEATURES -> s("Features saved", "已保存特征");
+                case COUNT -> s("Count estimate", "估计数量");
+                default -> s("Output saved", "已保存结果");
+            };
+        }
         if(p.done())return chinese?p.heads()+" "+review.unit(p.options().group(),p.heads()):p.options().countLabel(p.heads());
         if(p.state().equals("active"))return s("Analyzing","分析中");
         if(p.state().equals("failed"))return s("Failed","分析失败");
@@ -558,15 +571,18 @@ public class MainActivity extends Activity {
                 if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
                 List<String> legend=new ArrayList<>();
                 Map<Integer,Integer> palette=new HashMap<>();
-                if(profile && shown.model().equals("sprout2-semantic")) {
+                boolean classes = !profile && p.options().spec().output() == ModelCatalog.Output.CLASSES;
+                boolean other = !p.options().spec().instances() && !classes;
+                ResultPanel result = raw != null && other ? ResultPanel.read(p.model(),raw,chinese) : null;
+                if(raw!=null && (classes || (profile && shown.model().equals("sprout2-semantic")))) {
                     org.json.JSONArray objects=new org.json.JSONObject(raw).getJSONArray("objects");
                     for(int i=0;i<objects.length();i++) {
                         String category=objects.getJSONObject(i).optString("category",s("Mask","掩膜"));
                         legend.add(category);
-                        palette.put(data.heads.get(i).idx(),Overlay.traitColor(category));
+                        if (profile) palette.put(data.heads.get(i).idx(),Overlay.traitColor(category));
                     }
                 }
-                Bitmap masks=data==null?null:Overlay.renderMasks(p.w(),p.h(),data,palette);
+                Bitmap masks=data==null || data.heads.stream().noneMatch(h -> h.mask()!=null)?null:Overlay.renderMasks(p.w(),p.h(),data,palette);
                 runOnUiThread(()->{
                     if(pass!=generation || isDestroyed())return;
                     Overlay overlay=new Overlay(this,bmp,masks,data,palette);
@@ -575,11 +591,16 @@ public class MainActivity extends Activity {
                     if(focus>=0)overlay.focusSelection();
                     frame.addView(overlay,MATCH_PARENT,MATCH_PARENT);
                     if(data==null)return;
+                    if (result != null) {
+                        result.render(this,extra);
+                        if (!data.warnings.isEmpty()) extra.addView(text(data.warnings,14,RED,false));
+                        return;
+                    }
                     String[] names={s("Mask","掩膜"),s("Boxes","边框"),s("Score","分数")};
                     for(int i=0;i<3;i++) {
                         int layer=i;
                         CheckBox check=new CheckBox(this);
-                        if(layer==2 && data.heads.stream().noneMatch(head->head.score()!=null)) {
+                        if((layer==0 && masks==null) || (layer==2 && data.heads.stream().noneMatch(head->head.score()!=null))) {
                             check.setEnabled(false);
                             check.setAlpha(0.5f);
                         }
@@ -648,26 +669,26 @@ public class MainActivity extends Activity {
         // Respect disabled legacy overrides until the user next saves Parameters.
         Parameters settings=prefs.getBoolean("pro."+id,true)
                 ?Parameters.read(id,prefs.getString("params."+id,"{}")):Parameters.defaults(id);
+        if (!settings.spec().standard()) return settings;
         String target=prefs.getString("target","wheat head");
         if(target.codePointCount(0,target.length())>120 && !id.equals(Gateway.SAM))target="wheat head";
         return settings.target(target);
     }
     void choose(Photo repeat) {
-        String[] names={s("SPROUT 2   /   Up to 31 instances","SPROUT 2   /   最多 31 个实例"),s("SAM 3.1   /   Scores and examples","SAM 3.1   /   分数和示例"),s("WeVisOne   /   Up to 100, no scores","WeVisOne   /   最多 100 个实例，无分数")};
-        new AlertDialog.Builder(this).setTitle(repeat==null?s("Model for new photos","新照片使用的模型"):s("Reanalyze #","重新分析 #")+repeat.id())
-            .setItems(names,(d,i)->{
-                String id=Parameters.MODELS[i];
-                if(repeat!=null)configure(id,repeat);
-                else {
-                    String target=prefs.getString("target","wheat head");
-                    if(!id.equals(Gateway.SAM) && target.codePointCount(0,target.length())>120) {
-                        toast(s("Choose a shorter target first. This model allows 120 characters.","请缩短目标描述。此模型最多支持 120 个字符。"));
-                        return;
-                    }
-                    prefs.edit().putString("model",id).apply();
-                    draw(true);
-                }
-            }).setNegativeButton(s("Cancel","取消"),null).show();
+        String title = repeat == null ? s("Model for new photos","新照片使用的模型") :
+                s("Reanalyze #","重新分析 #") + repeat.id();
+        modelPicker.choose(title, false, id -> {
+            if (repeat != null) {
+                configure(id, repeat);
+                return;
+            }
+            if (current(id).needsInput() && ModelCatalog.get(id).output() != ModelCatalog.Output.COUNT) {
+                configure(id, null);
+                return;
+            }
+            prefs.edit().putString("model",id).apply();
+            draw(true);
+        });
     }
     EditText field(LinearLayout panel,String label,String initial,int type) {
         gap(panel,10);
@@ -724,6 +745,9 @@ public class MainActivity extends Activity {
                 new String[]{"English","简体中文",s("System default","跟随系统")}));
         languages.setSelection(Math.max(0,Arrays.asList(codes).indexOf(prefs.getString("language","en"))));
         panel.addView(languages,MATCH_PARENT,dp(48));
+        Set<String> models = ModelPicker.visible(prefs);
+        panel.addView(modelPicker.settings(models));
+        gap(panel,8);
         panel.addView(text(s("Records and review","记录和结果查看"),14,GREEN,true));
         CheckBox oldest=preference(panel,s("Show oldest records first","按最早记录优先排序"),"oldest",false);
         CheckBox focus=preference(panel,s("Highlight masks in previews","在缩略图突出目标掩膜"),"focus",true);
@@ -759,6 +783,7 @@ public class MainActivity extends Activity {
                 SharedPreferences.Editor edit=prefs.edit().putString("language",codes[languages.getSelectedItemPosition()])
                     .putBoolean("oldest",oldest.isChecked()).putBoolean("denseLabels",dense.isChecked())
                     .putBoolean("focus",focus.isChecked());
+                ModelPicker.save(prefs, edit, models);
                 edit.putBoolean("autoUpload",auto.isChecked());
                 if(tab==2 && (changed || start))edit.putBoolean("paused",true);
                 if(focus.isChecked()!=prefs.getBoolean("focus",true))review.focusMasks=focus.isChecked();

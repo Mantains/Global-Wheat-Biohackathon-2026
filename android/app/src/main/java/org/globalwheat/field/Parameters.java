@@ -6,7 +6,7 @@ import java.util.*;
 import org.json.*;
 
 final class Parameters {
-    static final String[] MODELS={Gateway.SPROUT,Gateway.SAM,Gateway.WEVIS};
+    private final Map<String,Object> extra;
     static final int[] SIZES={672,784,896,1008};
     final String model, prompt, boxes, points;
     final boolean full;
@@ -16,15 +16,35 @@ final class Parameters {
     final double threshold;
     final int size, limit;
 
-    static String title(String id) {
-        if(Gateway.SAM.equals(id))return "SAM 3.1";
-        if(Gateway.WEVIS.equals(id))return "WeVisOne";
-        return "SPROUT 2";
+    static String title(String id) { return ModelCatalog.get(id).title(); }
+    ModelCatalog.Spec spec() { return ModelCatalog.get(model); }
+
+    private Parameters(ModelCatalog.Spec spec, JSONObject json) {
+        model = spec.id();
+        full = false;
+        extra = spec.parse(json);
+        prompt = (String) extra.getOrDefault("prompt", "");
+        boxes = (String) extra.getOrDefault("boxes", "");
+        points = "";
+        threshold = 0;
+        size = limit = 0;
+    }
+
+    boolean needsInput() {
+        return extra.containsKey("prompt") && prompt.isEmpty() || extra.containsKey("boxes") && boxes.isEmpty();
+    }
+
+    Parameters withBoxes(String value) {
+        Map<String,Object> fields = new LinkedHashMap<>(extra);
+        fields.put("boxes", value);
+        return new Parameters(spec(), new JSONObject(fields));
     }
     static Parameters defaults(String model) { return read(model,"{}"); }
     static Parameters read(String model,String json) {
         try {
             JSONObject obj=new JSONObject(json);
+            ModelCatalog.Spec spec = ModelCatalog.get(model);
+            if (!spec.standard()) return new Parameters(spec, obj);
             if(obj.optBoolean("full_profile",false))return profile();
             return new Parameters(model,obj.optString("prompt",obj.has("boxes")||obj.has("points")?"":"wheat head"),
                     obj.optDouble("confidence_threshold",0.31),obj.optInt("imgsz",1008),
@@ -36,7 +56,8 @@ final class Parameters {
     }
     private Parameters(String model,String prompt,double threshold,int size,int limit,String boxes,String points,boolean full) {
         this.full=full;
-        if(!Arrays.asList(MODELS).contains(model))throw new IllegalArgumentException("Unknown model");
+        if(!ModelCatalog.get(model).standard())throw new IllegalArgumentException("Use catalog controls");
+        extra = Collections.emptyMap();
         this.model=model;
         this.prompt=prompt.trim();
         this.threshold=threshold;
@@ -80,6 +101,7 @@ final class Parameters {
         }
     }
     private Map<String,Object> fields() {
+        if (!spec().standard()) return extra;
         Map<String,Object> m=new LinkedHashMap<>();
         if(!prompt.isEmpty())m.put("prompt",prompt);
         if(model.equals(Gateway.SAM)) {
@@ -101,6 +123,7 @@ final class Parameters {
         } catch(JSONException e) { throw new IllegalArgumentException("Invalid geometry"); }
     }
     String query() {
+        if (needsInput()) throw new IllegalArgumentException("Complete the model inputs before uploading.");
         StringJoiner query=new StringJoiner("&");
         try {
             for(Map.Entry<String,Object> e:fields().entrySet())
@@ -109,9 +132,11 @@ final class Parameters {
         return query.toString();
     }
     Parameters target(String value) {
+        if (!spec().standard()) return this;
         return new Parameters(model,value,threshold,size,limit,"","");
     }
     String group() {
+        if (!spec().standard()) return spec().title();
         return prompt.isEmpty()?"Examples only":prompt.toLowerCase(Locale.ROOT);
     }
     String countLabel(int n) {
@@ -120,6 +145,15 @@ final class Parameters {
         return n+(n==1?" match":" matches");
     }
     String summary() {
+        if (!spec().standard()) {
+            StringJoiner summary = new StringJoiner(" · ");
+            for (Map.Entry<String,Object> entry : extra.entrySet()) {
+                if (entry.getKey().equals("boxes")) summary.add(boxes.isEmpty() ? "Add example boxes" : "Example boxes");
+                else if (entry.getKey().equals("prompt")) summary.add(prompt.isEmpty() ? "Add a prompt" : prompt);
+                else summary.add(entry.getKey() + " " + entry.getValue());
+            }
+            return extra.isEmpty() ? spec().en() : summary.toString();
+        }
         if(full)return "Full profile  /  SPROUT 2  /  8 passes";
         String target=prompt.isEmpty()?"Examples only":prompt;
         if(model.equals(Gateway.SAM))return target+"  /  "+size+" px  /  ≥ "+threshold+

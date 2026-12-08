@@ -16,6 +16,7 @@ final class ParameterDialog {
     private final Photo repeat, single;
     private final boolean editing, batch;
     private final Map<String,LinearLayout> drafts=new HashMap<>();
+    private final Map<String,CatalogForm> forms=new HashMap<>();
     private Spinner size;
     private final Map<String,EditText> numbers=new HashMap<>();
     private EditText prompt,boxes,points;
@@ -47,7 +48,7 @@ final class ParameterDialog {
         if(batch && items.stream().anyMatch(p->!p.model().equals(first.model) || !p.options().json().equals(first.json())))
             note+=s(" Current settings differ. Check the values before applying."," 当前参数不一致，应用前请核对。");
         panel.addView(a.text(note,14,GRAY,false));
-        if(!editing) {
+        if(!editing && ModelCatalog.get(initial).standard()) {
             Parameters defaults=Parameters.defaults(initial);
             a.gap(panel,8);
             panel.addView(a.text(s("Default   /   ","默认值   /   ")+defaults.target(
@@ -91,18 +92,26 @@ final class ParameterDialog {
         });
     }
     private void choose() {
-        String[] names={Parameters.title(Gateway.SPROUT),Parameters.title(Gateway.SAM),Parameters.title(Gateway.WEVIS),s("Full profile · 8 passes","综合分析 · 8 次请求")};
-        new AlertDialog.Builder(a).setTitle(s("Model","模型")).setItems(names,(d,i)->{
-            boolean profile=i==Parameters.MODELS.length;
-            select(profile?Gateway.SPROUT:Parameters.MODELS[i],profile);
-        }).show();
+        a.modelPicker.choose(s("Model","模型"), true, next ->
+                select(next == null ? Gateway.SPROUT : next, next == null));
     }
     private void select(String next,boolean profile) {
         id=next;full=profile;
         if(editing)model.setText(String.format(Locale.ROOT,s("Model  ·  %s  ▾","模型  ·  %s  ▾"),
                 full?s("Full profile","综合分析"):Parameters.title(id)));
         error.setText("");fields.removeAllViews();
-        target.setVisibility(full?View.GONE:View.VISIBLE);
+        ModelCatalog.Spec spec = ModelCatalog.get(id);
+        target.setVisibility(full || !spec.standard() ? View.GONE : View.VISIBLE);
+        if (!spec.standard()) {
+            CatalogForm form = forms.computeIfAbsent(id, key -> {
+                Parameters initial = a.current(key);
+                if (single != null && single.model().equals(key)) initial = single.options();
+                else for (Photo p : items) if (p.model().equals(key)) { initial = p.options(); break; }
+                return new CatalogForm(a, spec, initial, single);
+            });
+            fields.addView(form.panel);
+            return;
+        }
         if(full) {
             a.gap(fields,12);
             fields.addView(a.text(s("8 fixed SPROUT 2 requests per image. No custom target.","每张图片使用 8 次固定的 SPROUT 2 请求，不支持自定义目标。"),14,GRAY,false));
@@ -142,6 +151,7 @@ final class ParameterDialog {
     private void reset() {
         error.setText("");
         if(full)return;
+        if(forms.containsKey(id)) { forms.get(id).reset();return; }
         prompt.setText(original);
         Parameters defaults=Parameters.defaults(id);
         if(Gateway.SAM.equals(id)) {
@@ -152,6 +162,7 @@ final class ParameterDialog {
     }
     private Parameters read() {
         if(full)return Parameters.profile();
+        if(forms.containsKey(id))return forms.get(id).read();
         boolean sam=Gateway.SAM.equals(id),wevis=Gateway.WEVIS.equals(id);
         String number=numbers.containsKey(id)?numbers.get(id).getText().toString():"";
         return new Parameters(id,prompt.getText().toString(),
@@ -169,7 +180,10 @@ final class ParameterDialog {
             a.draw(true);
         } else if(repeat!=null)a.rerun(repeat,opt,processing);
         else {
-            a.prefs.edit().remove("pro."+id).putString("params."+id,opt.json()).putString("target",opt.prompt).apply();
+            android.content.SharedPreferences.Editor edit = a.prefs.edit().remove("pro."+id)
+                    .putString("model",id).putString("params."+id,opt.json());
+            if (opt.spec().standard()) edit.putString("target",opt.prompt);
+            edit.apply();
             a.draw(true);
         }
     }

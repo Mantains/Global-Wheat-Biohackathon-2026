@@ -160,6 +160,13 @@ final class Review {
             if(target.equals(HEAD) && !profiles.isEmpty())rawHeads(profiles);
             return;
         }
+        if (!all.get(0).options().spec().instances()) {
+            for (Photo p : all) {
+                a.block(a.button("#" + p.id() + "   " + a.label(p) + " · " + a.date(p) + "  ›",
+                        GREEN, WHITE, () -> open(p, IMAGE)), 8);
+            }
+            return;
+        }
         List<Photo> subset=new ArrayList<>();
         for(Photo p:all)if(selected.isEmpty() || selected.contains(p.id()))subset.add(p);
         if(subset.isEmpty()){selected.clear();subset.addAll(all);}
@@ -313,6 +320,10 @@ final class Review {
         }
         a.block(a.text(p.full() && section==IMAGE && a.layer==Profile.Pass.HEADS?a.s("Head masks","麦穗掩膜"):a.label(p),24,INK,true),4);
         a.block(a.text(p.full()?a.s("Full profile   ·   SPROUT 2","综合分析   ·   SPROUT 2"):Parameters.title(p.model())+"   /   "+p.options().summary(),14,GRAY,false),2);
+        if (!p.options().spec().instances()) {
+            a.showImage(p, null);
+            return;
+        }
         if(!p.full() && section==TRAITS)section=IMAGE;
         tabs(p.full()?new String[]{a.s("Image","图像"),plural,a.s("Traits","性状")}:new String[]{a.s("Image","图像"),plural},section,
                 i->{section=i;redraw(0);});

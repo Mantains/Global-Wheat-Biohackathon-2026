@@ -68,7 +68,15 @@ final class PhotoIntake {
         processing = ImagePreferences.read(a.prefs, options.full);
         a.startActivityForResult(intent,code);
     }
+    private boolean promptReady() {
+        if (a.prefs.getBoolean("full",false)) return true;
+        Parameters request = a.current(a.model());
+        if (!request.needsInput() || request.spec().output() == ModelCatalog.Output.COUNT) return true;
+        a.configure(request.model, null);
+        return false;
+    }
     void camera() {
+        if (!promptReady()) return;
         if(!canSave(CAMERA_PERMISSION))return;
         try {
             cameraFile=OriginalAlbum.begin(a);
@@ -86,6 +94,7 @@ final class PhotoIntake {
         }
     }
     void gallery() {
+        if (!promptReady()) return;
         try {
             launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),PICK);

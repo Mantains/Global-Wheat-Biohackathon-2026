@@ -1,6 +1,6 @@
 # WheatField field guide
 
-WheatField captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. The app exposes a subset of those models.
+WheatField captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. See [Models and parameters](#models-and-parameters) for current upload controls.
 
 ## Field workflow
 
@@ -83,13 +83,28 @@ The project ZIP adds **spikelets.csv** with one row per instance, box dimensions
 
 ## Models and parameters
 
+Open **Settings → Models on Capture**. Check the models you want to use, tap **Apply**, then **Save** in Settings. Keep at least one. **Defaults** restores SPROUT 2, SAM 3.1 and WeVisOne. Hiding a model removes it from pickers. Saved records, parameters and pending uploads stay intact. If you hide the selected model, Capture selects the first enabled model in catalog order. Full profile remains a separate eight-request workflow.
+
+The app includes the 15 IDs listed by the gateway on 2026-12-08. This is a local catalog. Visibility does not guarantee current server capacity. [Gateway model documentation](https://docs.global-wheat.com/models/) describes each model family. This app uses the photo upload endpoint.
+
 | Capture model | Controls | Limits |
 | --- | --- | --- |
 | SPROUT 2 | Target prompt | 31 instances. Palette similarity scores are uncalibrated. |
 | SAM 3.1 | Prompt, threshold, input size, optional example boxes and points on reruns | Default app threshold 0.31, size 1008 px. |
 | WeVisOne | Prompt, maximum instances | Default 64, range 1–100. No scores. |
+| SPROUT 2 Semantic | Comma-separated English classes | 1–9 categories. Class masks do not count individual plants. |
+| SegFormer B4 and SPROUT-L GWFSS | Fixed | Wheat organ masks. |
+| TasselNetV4 | Example boxes on each photo | Estimated count, including fractions. Raw density and points are retained when returned. |
+| YOLO26 and YOLO26 Seg | Confidence, 640 / 1024 / 1280 px | COCO objects, with masks for Seg. |
+| DINOv3 ViT-L/16 and ViT-H+/16 | Long edge, 224–768 or 224–640 px | Grid dimensions and embedding length. Full vectors in raw JSON. |
+| InternVL-U | Prompt, output mode and image size | Text answers or edits of the uploaded image. |
+| Nano Banana 2.1, 2 and Pro | Prompt, aspect ratio and model-specific output size | Uploaded image edits use Google Vertex AI through the gateway. Use only approved images. |
 
-Tap the model name on Capture to switch models. **Parameters** opens the editable controls directly and saves numeric settings per model. For Full profile, tap **8 requests / photo** to inspect its fixed prompts. The selected target carries across models. These controls set defaults for future captures.
+For **TasselNetV4**, capture first, then open **Edit parameters** for each record marked **Needs input**. Enter examples such as `[[12,20,30,40,1]]` in saved JPEG pixels. Each example must enclose one object and use label 1. Save and start the waiting jobs from Queue if needed. No example is copied across different photos. See the [exemplar format](https://docs.global-wheat.com/models/tasselnetv4/).
+
+Review shows estimates, text, edited images and feature summaries separately from instance-count distributions. Export keeps the full reply for each completed record. The estimated_count column retains fractional counts. The instances column is blank for non-instance models.
+
+Tap the model name on Capture to switch models. **Parameters** opens the editable controls directly and saves numeric settings per model. For Full profile, tap **8 requests / photo** to inspect its fixed prompts. The three default models share a target. Other models remember their own controls. These controls set defaults for future captures.
 
 On **Capture**, tap **Edit parameters** under a queued or failed record to change its model, target and model settings in place before upload. For example, replace `mouse` with `laptop` and tap **Save**. Check multiple rows and tap **Edit parameters · N** to apply one configuration to the eligible photos. Each SAM photo keeps its own example coordinates during bulk SAM edits. Switching away from SAM removes its examples. Active records and records with saved results (including partial profiles) are protected. Use **Run again** for a separate analysis of a completed record.
 

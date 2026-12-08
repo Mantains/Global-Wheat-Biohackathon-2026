@@ -4,6 +4,12 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.9.0 (build 13)
+
+- Choose which of the 15 reviewed gateway models appear in the model picker. Keep three familiar models as defaults. Full profile remains a separate workflow.
+- Configure model-specific upload inputs. Hold incomplete examples outside the upload queue.
+- Show class masks, estimated counts, feature dimensions, answers and edited images separately from instance counts. Export exact estimates and raw JSON.
+
 ## 1.8.0 (build 12)
 
 - Choose Fast or High resolution for capture, pending records and reruns. Preserve the existing JPEG when no change is requested.
