@@ -21,6 +21,7 @@ final class Review {
     String target="";
     int section,projectY,photoY,pageSize=30,restoreY;
     int projectTab;
+    boolean focusMasks=true;
     Profile.Pass previousLayer=Profile.Pass.SPIKELETS;
     Review(MainActivity a) {this.a=a;}
     void clear() {
@@ -28,6 +29,7 @@ final class Review {
         a.highlight=-1;a.layerRecord=-1;
     }
     void save(Bundle out) {
+        out.putBoolean("focusMasks",focusMasks);
         out.putString("targetGroup",target);
         out.putLongArray("included",selected.stream().mapToLong(Long::longValue).toArray());
         out.putInt("reviewSection",section);out.putInt("projectTab",projectTab);
@@ -38,6 +40,7 @@ final class Review {
         out.putString("layer",a.layer.name());out.putString("previousLayer",previousLayer.name());
     }
     void restore(Bundle in) {
+        focusMasks=in.getBoolean("focusMasks",true);
         target=in.getString("targetGroup","");
         long[] ids=in.getLongArray("included");
         if(ids!=null)for(long id:ids)selected.add(id);
@@ -304,20 +307,20 @@ final class Review {
                 a.block(a.text("No detections in this saved result. Open Image to check the photo.",15,GRAY,false),14);
                 return;
             }
-            a.block(a.text(p.full()?"Select a spikelet to see its location, measurements and trait coverage.":"Select a detection to see its location and measurements.",14,GRAY,false),10);
-            readItems(p,false);
+            if(p.full())a.block(a.text("¹ Tip overlap is experimental. It measures mask overlap, not a confirmed terminal spikelet.",12,GRAY,false),8);
+            new DetectionList(a,p);
         } else loadTraits(Collections.singletonList(p),true);
     }
     void focused(Photo p) {
         a.block(a.text(name(p)+" #"+a.highlight,22,INK,true),6);
         a.showImage(p,null);
-        readItems(p,true);
+        readItems(p);
     }
     String name(Photo p) {
         String group=p.options().group();
         return SPIKE.equals(group)?"Spikelet":HEAD.equals(group)?"Head":"Object";
     }
-    void readItems(Photo p,boolean focused) {
+    void readItems(Photo p) {
         int generation=a.generation;
         LinearLayout panel=a.column();a.block(panel,10);
         panel.addView(a.text("Reading saved detections…",14,GRAY,false));
@@ -328,20 +331,7 @@ final class Review {
                 a.runOnUiThread(()->{
                     if(a.generation!=generation||a.isDestroyed())return;
                     panel.removeAllViews();
-                    if(focused)showMetrics(panel,p,items);
-                    else for(int i=0;i<items.length();i++) {
-                        JSONObject item=items.optJSONObject(i);
-                        if(item==null)continue;
-                        int idx=item.optInt("idx");
-                        String title=name(p)+" #"+idx;
-                        if(p.full())title+="   ·   "+Profile.shortName(item.optString("health"));
-                        String sub=p.full()?Profile.shortName(item.optString("development"))+"   /   "+
-                                Profile.shortName(item.optString("symptoms")):measure(item);
-                        row(panel,title,sub,()->inspect(idx));
-                    }
-                    if(!p.full() && p.options().group().equals(SPIKE))
-                        panel.addView(a.text("This count has no saved traits. Full profile is available in Capture.",13,GRAY,false));
-
+                    showMetrics(panel,p,items);
                 });
             }catch(Exception e){unavailable(panel,generation);}
         });

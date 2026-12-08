@@ -37,21 +37,26 @@ final class Prediction {
     // COCO stores signed, 5-bit groups and deltas against the run two places back.
     // Foreground runs traverse columns, while Android's pixel buffer traverses rows.
     static void decode(String s, int w, int h, int[] pixels, int color) {
-        runs(s,w,h,pixels,color,-1);
+        runs(s,w,h,pixels,color,-1,null);
     }
     // A precise mask hit wins over an overlapping box. Use the closest box center in gaps.
     static int pick(List<Head> heads,int height,float x,float y) {
         int selected=-1;
         double best=Double.POSITIVE_INFINITY;
         for(Head head:heads) {
-            if(head.mask()!=null && runs(head.mask(),0,height,null,0,(int)x*height+(int)y))return head.idx();
+            if(head.mask()!=null && runs(head.mask(),0,height,null,0,(int)x*height+(int)y,null))return head.idx();
             if(x<head.x() || y<head.y() || x>=head.x()+head.w() || y>=head.y()+head.h())continue;
             double distance=Math.hypot(x-head.x()-head.w()/2,y-head.y()-head.h()/2);
             if(distance<best){best=distance;selected=head.idx();}
         }
         return selected;
     }
-    private static boolean runs(String s,int w,int h,int[] pixels,int color,int probe) {
+    static BitSet maskBits(String counts,int width,int height) {
+        BitSet bits=new BitSet();
+        runs(counts,width,height,null,0,-1,bits);
+        return bits;
+    }
+    private static boolean runs(String s,int w,int h,int[] pixels,int color,int probe,BitSet bits) {
         int position = 0, previous = 0, older = 0, run = 0;
         for (int p = 0; p < s.length(); run++) {
             int value = 0, shift = 0, c;
@@ -69,6 +74,7 @@ final class Prediction {
             previous = value;
             int end = position + value;
             if (probe>=0 && probe<end)return (run & 1)!=0;
+            if ((run & 1) != 0 && bits!=null)bits.set(position,end);
             if ((run & 1) != 0 && pixels != null) {
                 for (int i = position; i < end; i++) pixels[(i % h)*w + i/h] = color;
             }

@@ -37,6 +37,8 @@ Review reads the on-device database, JPEGs and result files. Navigation does not
 3. On a photo, switch between **Image**, **Heads** or **Spikelets**, and **Traits** when available. Choose **Layer** for stored profile masks. Dense overlays start with boxes and score labels hidden. Toggle them independently.
 4. Tap a detection in the image or list to open its location and measurements. **Previous** and **Next** move between detections. The heading uses the original detection ID, while the position counter shows the browsing order. Back returns to the previous level and preserves the list position.
 
+Each detection row draws its bounding box directly from a shared, in-memory copy of the saved photo. Review creates no thumbnail files or disk cache. By default, **Focus mask** dims the surrounding pixels when a mask is available. Full profiles show health, development, symptoms, black spots and experimental tip overlap together. Tip overlap measures the fraction of the instance covered by the terminal mask. It cannot confirm tip identity. Count-only rows show the available model labels and measurements.
+
 For each of four traits the app intersects an instance mask with every class mask from the corresponding pass. A class gets the label only when it covers more than half of the instance area. Ties, weak coverage or missing masks yield **Unassigned**. The two symptom tasks are independent and can disagree. Health and symptom classes describe visible appearance and cannot establish the cause of stress.
 
 ### Compare profiles
