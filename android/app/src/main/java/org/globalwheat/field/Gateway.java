@@ -12,8 +12,9 @@ final class Gateway {
         return endpoint(Parameters.defaults(model));
     }
     static URL endpoint(Parameters options) throws MalformedURLException {
+        String query = options.query();
         return new URL("https://api.global-wheat.com/models/" + options.model +
-                "/predict/upload?" + options.query());
+                "/predict/upload" + (query.isEmpty() ? "" : "?" + query));
     }
 
     static final class Failure extends IOException {

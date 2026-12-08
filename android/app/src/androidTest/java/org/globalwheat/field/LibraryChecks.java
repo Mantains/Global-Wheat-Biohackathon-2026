@@ -2,6 +2,7 @@ package org.globalwheat.field;
 
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import java.util.*;
 
@@ -56,6 +57,15 @@ public class LibraryChecks extends Instrumentation {
             for(int i=0;i<3;i++)db.getWritableDatabase().execSQL(
                     "INSERT INTO photos(project,session,file,w,h,stamp,model,params) VALUES(1,?,?,40,60,10,?,?)",
                     new Object[]{first,"test-"+UUID.randomUUID(),Gateway.SPROUT,i==0?Parameters.profile().json():"{}"});
+            List<Store.Photo> targets = Arrays.asList(db.find(2), db.find(3));
+            Parameters count = Parameters.defaults("tasselnetv4");
+            check(db.updateParameters(targets, count));
+            check(db.find(2).state().equals("input") && db.claim(1, new long[]{2,3}) == null);
+            check(db.updateParameters(Collections.singletonList(db.find(2)), count.withBoxes("[[1,2,3,4,1]]")));
+            check(db.find(2).state().equals("waiting") && db.find(3).state().equals("input"));
+            check(db.updateParameters(Arrays.asList(db.find(2),db.find(3)), count));
+            check(!db.find(2).options().boxes.isEmpty() && db.find(3).options().boxes.isEmpty());
+            check(db.updateParameters(Arrays.asList(db.find(2),db.find(3)), Parameters.defaults(Gateway.SPROUT)));
             Store.Photo initial=db.find(3);
             Parameters mouse=new Parameters(Gateway.SAM,"mouse",0.55,784,64,"","[[2,3,1]]");
             check(db.updateParameters(Collections.singletonList(initial),mouse));
@@ -115,6 +125,13 @@ public class LibraryChecks extends Instrumentation {
         String scratch="test-"+UUID.randomUUID();
         try {
             android.content.SharedPreferences prefs=c.getSharedPreferences(scratch,Context.MODE_PRIVATE);
+            check(ModelPicker.visible(prefs).size() == 3);
+            Set<String> selected = new LinkedHashSet<>(Collections.singleton("sprout-l-gwfss"));
+            SharedPreferences.Editor editor = prefs.edit();
+            ModelPicker.save(prefs, editor, selected);
+            editor.apply();
+            selected.clear();
+            check(ModelPicker.visible(prefs).size() == 1 && prefs.getString("model","").equals("sprout-l-gwfss"));
             check(!Upload.allowed(prefs,true));
             prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",false).apply();
             check(!Upload.allowed(prefs,false) && Upload.allowed(prefs,true));

@@ -10,6 +10,8 @@ final class ImageGeometry {
                 (oldWidth == width && oldHeight == height)) return request;
         double sx = (double) width / oldWidth;
         double sy = (double) height / oldHeight;
+        if (request.spec().output() == ModelCatalog.Output.COUNT)
+            return request.withBoxes(resize(request.boxes, true, sx, sy, width, height));
         return new Parameters(request.model, request.prompt, request.threshold, request.size, request.limit,
                 resize(request.boxes, true, sx, sy, width, height),
                 resize(request.points, false, sx, sy, width, height));

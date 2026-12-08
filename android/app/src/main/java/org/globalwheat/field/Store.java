@@ -99,7 +99,7 @@ final class Store extends SQLiteOpenHelper {
         File result() { return new File(file.getParentFile(),file.getName()+".json"); }
         boolean full() { return options().full; }
         // A resumable profile always saves its first pass at result(). Keep it intact.
-        boolean editable() { return (state.equals("waiting") || state.equals("failed")) && !result().exists(); }
+        boolean editable() { return (state.equals("waiting") || state.equals("failed") || state.equals("input")) && !result().exists(); }
         boolean done() { return state.equals("done"); }
     }
     Map<Long,String> projects() {
@@ -195,9 +195,13 @@ final class Store extends SQLiteOpenHelper {
                     next=new Parameters(options.model,options.prompt,options.threshold,options.size,options.limit,
                             previous.boxes,previous.points);
                 }
+                if (items.size() > 1 && options.spec().output() == ModelCatalog.Output.COUNT
+                        && p.model().equals(options.model)) next = options.withBoxes(p.options().boxes);
                 String json=next.json();
                 if(p.model().equals(next.model) && p.options().json().equals(json))continue;
                 ContentValues values=new ContentValues();
+                if (next.needsInput()) values.put("state", "input");
+                else if (p.state().equals("input")) values.put("state", "waiting");
                 values.put("model",next.model);
                 values.put("params",json);
                 values.put("error","");
@@ -269,6 +273,7 @@ final class Store extends SQLiteOpenHelper {
         values.put("project", project);
         values.put("session", session);
         values.put("stamp", System.currentTimeMillis());
+        if (options.needsInput()) values.put("state", "input");
         values.put("original_uri", link.location());
         values.put("original_hash", link.digest());
         values.put("note", note);

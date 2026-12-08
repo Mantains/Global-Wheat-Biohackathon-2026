@@ -12,13 +12,14 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 | Source and geometry | OriginalLink, ImageProcessor, ImageGeometry | Verify original bytes, create a private sRGB JPEG and map examples onto its coordinate system. |
 | Local records | Store | Maintain SQLite links and serialize claims and batch mutations. |
 | Network and secrets | Upload, Gateway, Vault | Check policy before work, scope manual IDs, encrypt the team key and handle retries. |
-| Model contract | Parameters, Prediction, Profile | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |
+| Model catalog | ModelCatalog, ModelPicker, CatalogForm | Restrict destinations to known IDs, stage visibility changes, render and validate controls. |
+| Model contract | Parameters, Prediction, Profile, ResultSummary, ResultPanel | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |
 | Review | Review, Overlay, Distribution, DetectionList, CropData, CropView | Read saved results, aggregate only the chosen scope and crop in memory. |
 | Export | Export | Package photos, available raw results and CSV rows with matching record IDs. |
 
 ## State and recovery
 
-A new photo starts in `waiting`. A worker claims it as `active`. Success produces `done`. Recoverable interruptions can return it to `waiting`. A terminal failure becomes `failed` until the user retries. Check both queue state and existing result files before editing. A partial profile can already have results while waiting. A completed rerun gets a separate record.
+A new photo starts in `waiting` or `input` when required examples are absent. Worker claims exclude `input`. Completing the inputs moves the record to `waiting` without creating a job. A worker claims it as `active`. Success produces `done`. Recoverable interruptions can return it to `waiting`. A terminal failure becomes `failed` until the user retries. Check both queue state and existing result files before editing. A partial profile can already have results while waiting. A completed rerun gets a separate record.
 
 SQLite transactions protect metadata. Filesystem writes have a separate failure boundary. When changing persistence, test interruptions between the file write and state update, and verify that retries recognize completed passes. Keep coordinates tied to the stored JPEG, including after orientation correction. Never transfer one photo's example coordinates to another.
 
@@ -36,3 +37,9 @@ ImageSettings.fit is a pure sizing function. ImageProcessor performs decoding on
 For an in-place batch, stage new files first, then check every snapshot inside a transaction shared with worker claims. Roll back all metadata if any photo changed. Delete staged files on failure or old copies after commit. SQLite cannot atomically delete files. A process death between staging and cleanup can leave unreferenced private copies. Preserve referenced files when introducing any future cleanup job.
 
 A downgrade to an app that expects schema 3 cannot open schema 4. Recover with a compatible forward build and the same signing identity. Never clear a participant's storage to downgrade.
+
+## Adding a gateway model
+
+Check the authenticated directory and the provider documentation first. Do not copy deployment details, credentials or user photos into the repository. Add a reviewed ID, two display descriptions, an output kind and validated controls to ModelCatalog. The HTTPS destination stays fixed in Gateway. Never accept a caller-supplied host or forward the team token to another domain.
+
+Add request serialization and synthetic response tests to ModelCatalogTest. For a new output type, define its local view, unit of measurement, upload checks and export fields. Only instance results enter object-count distributions. Confirm that hiding the model still allows old records to load. Update the field guide and use the review checklist before enabling a model by default.

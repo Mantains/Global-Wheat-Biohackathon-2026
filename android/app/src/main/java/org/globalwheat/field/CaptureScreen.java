@@ -21,13 +21,18 @@ final class CaptureScreen {
         String selected=full?"full":a.current(a.model()).group();
         String[] options={"wheat head","wheat spikelet","full"};
         String[] labels={s("Wheat heads","麦穗"),s("Spikelets","小穗"),s("Full profile","综合分析")};
+        if (!ModelCatalog.get(a.model()).standard()) {
+            selected = full ? "full" : "single";
+            options = new String[]{"single", "full"};
+            labels = new String[]{s("Single model","单模型"), s("Full profile","综合分析")};
+        }
         for(int i=0;i<options.length;i++) {
             String target=options[i];
             boolean active=target.equals(selected);
             if(i>0)a.gap(targets,3);
             TextView choice=a.button(labels[i],active?GREEN:INK,active?MINT:PAPER,()->{
                 SharedPreferences.Editor edit=a.prefs.edit().putBoolean("full",target.equals("full"));
-                if(!target.equals("full"))edit.putString("target",target);
+                if(target.startsWith("wheat "))edit.putString("target",target);
                 edit.apply();a.draw(true);
             });
             a.mark(choice,active);a.pad(choice,3,6);a.flex(targets,choice);
@@ -52,7 +57,17 @@ final class CaptureScreen {
             models.addView(a.button(s("Parameters","参数"),GREEN,WHITE,()->a.configure(a.model(),null)));
         }
         a.block(models,4);
-        if(!full)a.block(a.text(a.current(a.model()).summary()+(a.model().equals(Gateway.WEVIS)?s("  /  no scores","  /  无分数"):""),14,GRAY,false),0);
+        if (!full) {
+            Parameters current = a.current(a.model());
+            String summary = current.summary();
+            if (current.spec().controls().isEmpty() && !current.spec().standard())
+                summary = current.spec().description(a.chinese);
+            if (current.model.equals(Gateway.WEVIS)) summary += s("  /  no scores","  /  无分数");
+            if (current.spec().output() == ModelCatalog.Output.COUNT)
+                summary = s("Add example boxes to each photo after capture.", "拍摄后请为每张照片补充示例框。");
+            if (current.spec().external()) summary = s("Google Vertex AI · ", "Google Vertex AI · ") + summary;
+            a.block(a.text(summary,14,GRAY,false),0);
+        }
         ImageSettings settings = ImagePreferences.read(a.prefs, full);
         TextView processing = a.button(s("Image processing", "图像处理") + "   ·   " +
                 a.processing.label(settings) + "  ›", GREEN, WHITE, () -> a.processing.capture(full));

@@ -83,6 +83,8 @@ public final class Upload extends Worker {
                 }
                 String raw = Gateway.predict(Gateway.endpoint(p.options()), token, p.file());
                 Prediction prediction = new Prediction(raw,p.w(),p.h());
+                if (!p.model().equals(prediction.model)) throw new org.json.JSONException("Unexpected model");
+                if (!p.options().spec().instances()) ResultSummary.describe(p.model(), new org.json.JSONObject(raw), false);
                 File temp = new File(p.result().getPath()+".tmp");
                 Files.write(temp.toPath(),raw.getBytes(StandardCharsets.UTF_8));
                 Files.move(temp.toPath(),p.result().toPath(),StandardCopyOption.REPLACE_EXISTING);
