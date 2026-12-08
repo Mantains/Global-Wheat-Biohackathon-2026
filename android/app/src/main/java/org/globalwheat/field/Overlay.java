@@ -26,7 +26,10 @@ final class Overlay extends View {
     private final Rect frame;
     final Prediction data;
     boolean mask = true, box = true, score = true, showIds;
-    private float zoom=1, dx, dy, lastX, lastY;
+    private float zoom=1, dx, dy, lastX, lastY, downX, downY;
+    java.util.function.IntConsumer onHit;
+    private boolean tapping;
+    private final int slop;
     private final ScaleGestureDetector pinch;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
@@ -44,6 +47,7 @@ final class Overlay extends View {
     }
     Overlay(Context c, Bitmap photo, Bitmap masks, Prediction data,Map<Integer,Integer> palette) {
         super(c);
+        slop=ViewConfiguration.get(c).getScaledTouchSlop();
         this.palette=palette;
         this.photo=photo;
         frame=new Rect(0,0,photo.getWidth(),photo.getHeight());
@@ -63,11 +67,39 @@ final class Overlay extends View {
     private float scale() {
         return zoom*Math.min((float)getWidth()/photo.getWidth(),(float)getHeight()/photo.getHeight());
     }
+    void focusSelection() {
+        addOnLayoutChangeListener(new OnLayoutChangeListener() {
+          public void onLayoutChange(View view,int l,int t,int r,int b,int ol,int ot,int or,int ob) {
+            removeOnLayoutChangeListener(this);
+            if(data==null || data.heads.size()!=1 || getWidth()==0 || getHeight()==0)return;
+            Prediction.Head h=data.heads.get(0);
+            float fit=Math.min(getWidth()/Math.max(1f,h.w()),getHeight()/Math.max(1f,h.h()));
+            zoom=Math.min(6f,Math.max(1f,fit*.64f/scale()));
+            dx=(photo.getWidth()/2f-h.x()-h.w()/2f)*scale();
+            dy=(photo.getHeight()/2f-h.y()-h.h()/2f)*scale();
+            clamp();invalidate();
+          }
+        });
+    }
+    private void hit(float x,float y) {
+        if(onHit==null || data==null)return;
+        float px=(x-dx-getWidth()/2f)/scale()+photo.getWidth()/2f;
+        float py=(y-dy-getHeight()/2f)/scale()+photo.getHeight()/2f;
+        if(px<0 || px>=photo.getWidth() || py<0 || py>=photo.getHeight())return;
+        int idx=Prediction.pick(data.heads,photo.getHeight(),px,py);
+        if(idx>=0)onHit.accept(idx);
+    }
     @Override public boolean performClick() { return super.performClick(); }
     @Override public boolean onTouchEvent(MotionEvent e) {
         getParent().requestDisallowInterceptTouchEvent(e.getPointerCount()>1 || zoom>1);
         pinch.onTouchEvent(e);
-        if(e.getActionMasked()==MotionEvent.ACTION_UP) performClick();
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN) {
+            tapping=true;downX=e.getX();downY=e.getY();
+        }
+        if(e.getPointerCount()>1 || Math.hypot(e.getX()-downX,e.getY()-downY)>slop)tapping=false;
+        if(tapping && e.getActionMasked()==MotionEvent.ACTION_UP) {
+            performClick();hit(e.getX(),e.getY());
+        }
         if(e.getActionMasked()==MotionEvent.ACTION_MOVE && e.getPointerCount()==1 && zoom>1) {
             dx+=e.getX()-lastX;
             dy+=e.getY()-lastY;
@@ -75,12 +107,14 @@ final class Overlay extends View {
         int i=e.getActionMasked()==MotionEvent.ACTION_POINTER_UP && e.getActionIndex()==0 ? 1 : 0;
         lastX=e.getX(i);
         lastY=e.getY(i);
+        clamp();invalidate();
+        return true;
+    }
+    private void clamp() {
         float mx=Math.max(0,(photo.getWidth()*scale()-getWidth())/2);
         float my=Math.max(0,(photo.getHeight()*scale()-getHeight())/2);
         dx=Math.min(mx,Math.max(-mx,dx));
         dy=Math.min(my,Math.max(-my,dy));
-        invalidate();
-        return true;
     }
     @Override protected void onDraw(Canvas canvas) {
         float s=scale();

@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     int highlight=-1;
     long layerRecord=-1;
     List<Photo> photos=Collections.emptyList();
-    String lastStatus="", statsTarget="";
+    String lastStatus="";
     final Runnable tick=new Runnable() {
         public void run() {
             List<Photo> current=db.photos(project);
@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
             pendingOptions=state.getString("options","{}");
             tab=state.getInt("tab");
             detail=state.getLong("detail");
+            review.restore(state);
         }
         root=column();
         root.setBackgroundColor(PAPER);
@@ -77,7 +78,7 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         draw(false);
-        if(db.next()!=null) Upload.schedule(this);
+
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
@@ -87,11 +88,13 @@ public class MainActivity extends Activity {
         out.putString("options",pendingOptions);
         out.putInt("tab",tab);
         out.putLong("detail",detail);
+        review.save(out);
     }
     @Override protected void onResume() { super.onResume(); handler.post(tick); }
     @Override protected void onPause() { handler.removeCallbacks(tick); super.onPause(); }
     @Override public void onBackPressed() {
-        if(detail!=0) { detail=0; draw(false); }
+        if(tab==2 && detail!=0)review.back();
+        else if(detail!=0) { detail=0; draw(false); }
         else if(tab!=0) { tab=0; draw(false); }
         else super.onBackPressed();
     }
@@ -157,7 +160,9 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         LinearLayout bar=row();
         pad(bar,16,6);
-        if(detail!=0) {
+        if(tab==2) {
+            review.header(bar);
+        } else if(detail!=0) {
             bar.addView(button("‹  Back",GREEN,MINT,()->{detail=0;draw(false);}));
             gap(bar,12);
             flex(bar,text("Record #"+detail,19,INK,true));
@@ -168,7 +173,7 @@ public class MainActivity extends Activity {
             gap(bar,10);
             flex(bar,text("WheatField",19,INK,true));
         }
-        bar.addView(button("Settings",GREEN,WHITE,this::settings));
+        if(tab!=2)bar.addView(button("Settings",GREEN,WHITE,this::settings));
         root.addView(bar);
         scroll=new ScrollView(this);
         body=column();
@@ -178,7 +183,7 @@ public class MainActivity extends Activity {
         if(detail!=0) {
             Photo p=db.find(detail);
             if(p==null) { detail=0;draw(false);return; }
-            showPhoto(p);
+            if(tab==2)review.photo(p);else showPhoto(p);
         } else {
             LinearLayout projectBar=row();
             TextView select=text(title()+"  ▾",25,INK,true);
@@ -187,7 +192,7 @@ public class MainActivity extends Activity {
             select.setMinHeight(dp(52));
             select.setOnClickListener(v->projects());
             flex(projectBar,select);
-            projectBar.addView(button("Export ZIP",GREEN,MINT,this::export));
+            if(tab!=2)projectBar.addView(button("Export ZIP",GREEN,MINT,this::export));
             block(projectBar,6);
             if(tab==0) home();
             if(tab==1) queue();
@@ -199,13 +204,15 @@ public class MainActivity extends Activity {
             for(int i=0;i<tabs.length;i++) {
                 int index=i;
                 flex(nav,button(tabs[i],tab==i?GREEN:GRAY,tab==i?MINT:WHITE,()->{
+                    if(tab==2 && index!=2)review.rememberProject();
                     tab=index;limit=30;draw(false);
                 }));
             }
             root.addView(nav);
         }
         ScrollView target=scroll;
-        if(y>0)target.post(()->target.scrollTo(0,y));
+        if(tab==2)review.restoreScroll(target,y);
+        else if(y>0)target.post(()->target.scrollTo(0,y));
     }
     void home() {
         LinearLayout hero=column();
@@ -253,6 +260,9 @@ public class MainActivity extends Activity {
             block(text(current(model()).summary()+(model().equals(Gateway.WEVIS)?"  /  no scores":""),13,GRAY,false),7);
         }
         if(!prefs.contains("secret")) block(button("Add team key to start uploading  ›",GREEN,MINT,this::settings),12);
+        List<Photo> eligible=new ArrayList<>();
+        for(Photo saved:photos)if(!saved.full() && !saved.state().equals("active"))eligible.add(saved);
+        if(!eligible.isEmpty())block(button("Run full profile on saved photos",GREEN,MINT,()->batch(eligible)),14);
         block(text("Recent records",18,INK,true),22);
         records(false);
     }
@@ -333,126 +343,47 @@ public class MainActivity extends Activity {
             block(empty,12);
         }
     }
-    void stats() {
-        Set<String> groups=new LinkedHashSet<>();
-        for(Photo p:photos)if(p.done())groups.add(p.options().group());
-        if(!groups.contains(statsTarget))statsTarget=groups.isEmpty()?current(model()).group():groups.iterator().next();
-        String[] choices=groups.toArray(new String[0]);
-        block(button("Target   /   "+statsTarget+(choices.length>1?"  ▾":""),GREEN,MINT,()->{
-            if(choices.length>1)new AlertDialog.Builder(this).setTitle("Summary target")
-                .setItems(choices,(d,i)->{statsTarget=choices[i];draw(false);}).show();
-        }),10);
-        List<Photo> results=new ArrayList<>();
-        for(Photo p:photos)if(p.done() && statsTarget.equals(p.options().group()))results.add(p);
-        int n=0,total=0,max=0;
-        for(Photo p:results) {n++;total+=p.heads();max=Math.max(max,p.heads());}
-        LinearLayout summary=column();
-        round(summary,DEEP,20);
-        pad(summary,20,20);
-        summary.addView(text("Analyzed photos    /    "+n,14,GOLD,true));
-        summary.addView(text(total+" detections",34,WHITE,true));
-        summary.addView(text(n==0?"Waiting for results":String.format(Locale.US,"Mean %.1f per photo     Peak %d",total/(double)n,max),15,WHITE,false));
-        block(summary,12);
-        block(text("Detections by photo",18,INK,true),20);
-        block(text("Latest 30 results, including zeros. Totals include repeat runs for this target. Overlapping photos may count the same head twice.",13,GRAY,false),8);
-        int count=0;
-        for(Photo p:results)if(count++<30) {
-            LinearLayout r=row();
-            TextView label=text("#"+p.id(),14,INK,true);
-            r.addView(label,dp(72),dp(40));
-            ProgressBar b=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-            b.setMax(Math.max(1,max));
-            b.setProgress(p.heads());
-            flex(r,b);
-            gap(r,12);
-            r.addView(text(""+p.heads(),15,GREEN,true));
-            r.setOnClickListener(v->{detail=p.id();draw(false);});
-            block(r,3);
+    void batch(List<Photo> photos) {
+        String[] names=new String[photos.size()];
+        boolean[] checked=new boolean[photos.size()];
+        for(int i=0;i<photos.size();i++) {
+            Photo p=photos.get(i);
+            names[i]="#"+p.id()+"   "+(p.note().isEmpty()?date(p):p.note());
         }
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Profile photos · 8 calls each")
+            .setMultiChoiceItems(names,checked,(dialog,i,on)->checked[i]=on)
+            .setNeutralButton("Select all",null).setNegativeButton("Cancel",null)
+            .setPositiveButton("Run profiles",null).show();
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+            boolean all=true;
+            for(boolean on:checked)all&=on;
+            for(int i=0;i<checked.length;i++){checked[i]=!all;d.getListView().setItemChecked(i,!all);}
+        });
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            List<Photo> batch=new ArrayList<>();
+            for(int i=0;i<checked.length;i++)if(checked[i])batch.add(photos.get(i));
+            if(batch.isEmpty()){toast("Select at least one photo.");return;}
+            d.dismiss();
+            toast("Preparing "+batch.size()+" profiles");
+            io.execute(()->{
+                int added=0;
+                for(Photo p:batch)try {db.rerun(p,Parameters.profile());added++;}catch(Exception ignored){}
+                if(added>0)Upload.schedule(this);
+                String message="Queued "+added+" of "+batch.size()+" profiles";
+                runOnUiThread(()->{
+                    if(!isDestroyed()){toast(message);if(tab==0 && detail==0){tab=1;draw(false);}}
+                });
+            });
+        });
     }
     void showPhoto(Photo p) {
         block(text(title()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
         block(text(label(p)+"    "+p.model(),20,INK,true),8);
         block(text(p.options().summary(),14,GRAY,false),4);
-        if(layerRecord!=p.id()){layerRecord=p.id();layer=Profile.Pass.SPIKELETS;highlight=-1;}
-        boolean profile=p.full() && p.done();
-        Profile.Pass shown=profile?layer:Profile.Pass.SPIKELETS;
-        int focus=highlight;
-        if(profile) {
-            block(button("Layer   /   "+shown.title+"  ▾",GREEN,MINT,()->{
-                Profile.Pass[] passes=Profile.Pass.values();
-                String[] labels=new String[passes.length];
-                for(int i=0;i<passes.length;i++)labels[i]=passes[i].title;
-                new AlertDialog.Builder(this).setTitle("Inspect raw masks").setItems(labels,(d,i)->{
-                    layer=passes[i];highlight=-1;draw(false);
-                }).show();
-            }),10);
-            if(focus>=0)block(button("Spikelet #"+focus+"   /   Show all",INK,GOLD,()->{highlight=-1;draw(false);}),6);
-            if(shown==Profile.Pass.TERMINAL || shown==Profile.Pass.HEADS)
-                block(text("Exploratory layer. Excluded from spikelet statistics.",13,RED,true),8);
-        }
-        FrameLayout frame=new FrameLayout(this);
-        frame.setBackgroundColor(DEEP);
-        block(frame,12);
-        frame.getLayoutParams().height=dp(330);
-        LinearLayout layers=row();
-        block(layers,8);
-        LinearLayout extra=column();
-        block(extra,4);
-        int pass=generation;
-        io.execute(()->{
-            try {
-                Bitmap bmp=BitmapFactory.decodeFile(p.file().getPath());
-                if(bmp==null) throw new IOException();
-                String raw=p.done()?Profile.read(shown.file(p.result())):null;
-                Prediction data=raw==null?null:new Prediction(raw,p.w(),p.h());
-                if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
-                List<String> legend=new ArrayList<>();
-                Map<Integer,Integer> palette=new HashMap<>();
-                if(profile && shown.model().equals("sprout2-semantic")) {
-                    org.json.JSONArray objects=new org.json.JSONObject(raw).getJSONArray("objects");
-                    for(int i=0;i<objects.length();i++) {
-                        String category=objects.getJSONObject(i).optString("category","Mask");
-                        legend.add(category);
-                        palette.put(data.heads.get(i).idx(),Overlay.traitColor(category));
-                    }
-                }
-                Bitmap masks=data==null?null:Overlay.renderMasks(p.w(),p.h(),data,palette);
-                runOnUiThread(()->{
-                    if(pass!=generation || isDestroyed())return;
-                    Overlay overlay=new Overlay(this,bmp,masks,data,palette);
-                    overlay.showIds=profile && shown==Profile.Pass.SPIKELETS;
-                    frame.addView(overlay,MATCH_PARENT,MATCH_PARENT);
-                    if(data==null)return;
-                    String[] names={"Mask","Boxes","Score"};
-                    for(int i=0;i<3;i++) {
-                        int layer=i;
-                        CheckBox check=new CheckBox(this);
-                        if(layer==2 && data.heads.stream().noneMatch(head->head.score()!=null)) {
-                            check.setEnabled(false);
-                            check.setAlpha(0.5f);
-                        }
-                        check.setChecked(check.isEnabled());
-                        check.setText(names[i]);
-                        check.setOnCheckedChangeListener((v,on)->{
-                            if(layer==0)overlay.mask=on;
-                            if(layer==1)overlay.box=on;
-                            if(layer==2)overlay.score=on;
-                            overlay.invalidate();
-                        });
-                        flex(layers,check);
-                    }
-                    if(!legend.isEmpty()) {
-                        LinearLayout key=column();round(key,DEEP,12);pad(key,12,8);
-                        for(int i=0;i<legend.size();i++)key.addView(text("●  "+legend.get(i),14,Overlay.color(data.heads.get(i),palette),true));
-                        extra.addView(key);
-                    }
-                    extra.addView(text(data.heads.isEmpty()?"No matches. Try a different model or target.":"Pinch to zoom. Drag to inspect details.",13,GRAY,false));
-                    if(!data.warnings.isEmpty())extra.addView(text(data.warnings,13,RED,false));
-                });
-            } catch(Exception e) { runOnUiThread(()->toast("Could not display this photo or result.")); }
-        });
-        if(profile)review.load(Collections.singletonList(p),true);
+        if(p.done())block(button("Open in Review  ›",WHITE,DEEP,()->{
+            tab=2;review.open(p,Review.IMAGE);
+        }),10);
+        showImage(p,null);
         if(!p.full() && !p.state().equals("active"))
             block(button("Run full profile   /   8 passes",WHITE,GREEN,()->rerun(p,Parameters.profile())),12);
         if(p.done() && p.heads()>=(p.model().equals(Gateway.SPROUT)?31:p.model().equals(Gateway.WEVIS)?p.options().limit:Integer.MAX_VALUE))
@@ -475,6 +406,94 @@ public class MainActivity extends Activity {
                     else toast("Upload in progress. Try again later.");
                 }).show()),10);
     }
+    void showImage(Photo p,java.util.function.IntConsumer onHit) {
+        if(layerRecord!=p.id()){layerRecord=p.id();layer=Profile.Pass.SPIKELETS;highlight=-1;}
+        boolean profile=p.full() && p.done();
+        Profile.Pass shown=profile?layer:Profile.Pass.SPIKELETS;
+        int focus=highlight;
+        if(profile && focus<0) {
+            block(button("Layer   /   "+shown.title+"  ▾",GREEN,MINT,()->{
+                Profile.Pass[] passes=Profile.Pass.values();
+                String[] labels=new String[passes.length];
+                for(int i=0;i<passes.length;i++)labels[i]=passes[i].title;
+                new AlertDialog.Builder(this).setTitle("Inspect raw masks").setItems(labels,(d,i)->{
+                    layer=passes[i];highlight=-1;draw(false);
+                }).show();
+            }),10);
+
+            if(shown==Profile.Pass.TERMINAL || shown==Profile.Pass.HEADS)
+                block(text("Exploratory layer. Excluded from spikelet statistics.",13,RED,true),8);
+        }
+        FrameLayout frame=new FrameLayout(this);
+        frame.setBackgroundColor(DEEP);
+        block(frame,12);
+        frame.getLayoutParams().height=dp(focus>=0?235:320);
+        LinearLayout layers=row();
+        block(layers,8);
+        LinearLayout extra=column();
+        block(extra,4);
+        int pass=generation;
+        io.execute(()->{
+            if(pass!=generation)return;
+            try {
+                Bitmap bmp=BitmapFactory.decodeFile(p.file().getPath());
+                if(bmp==null) throw new IOException();
+                String raw=p.done()?Profile.read(shown.file(p.result())):null;
+                Prediction data=raw==null?null:new Prediction(raw,p.w(),p.h());
+                if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
+                List<String> legend=new ArrayList<>();
+                Map<Integer,Integer> palette=new HashMap<>();
+                if(profile && shown.model().equals("sprout2-semantic")) {
+                    org.json.JSONArray objects=new org.json.JSONObject(raw).getJSONArray("objects");
+                    for(int i=0;i<objects.length();i++) {
+                        String category=objects.getJSONObject(i).optString("category","Mask");
+                        legend.add(category);
+                        palette.put(data.heads.get(i).idx(),Overlay.traitColor(category));
+                    }
+                }
+                Bitmap masks=data==null?null:Overlay.renderMasks(p.w(),p.h(),data,palette);
+                runOnUiThread(()->{
+                    if(pass!=generation || isDestroyed())return;
+                    Overlay overlay=new Overlay(this,bmp,masks,data,palette);
+                    overlay.showIds=(profile || onHit!=null) && shown==Profile.Pass.SPIKELETS;
+                    if(shown==Profile.Pass.SPIKELETS && focus<0)overlay.onHit=onHit;
+                    if(focus>=0)overlay.focusSelection();
+                    frame.addView(overlay,MATCH_PARENT,MATCH_PARENT);
+                    if(data==null)return;
+                    String[] names={"Mask","Boxes","Score"};
+                    for(int i=0;i<3;i++) {
+                        int layer=i;
+                        CheckBox check=new CheckBox(this);
+                        if(layer==2 && data.heads.stream().noneMatch(head->head.score()!=null)) {
+                            check.setEnabled(false);
+                            check.setAlpha(0.5f);
+                        }
+                        boolean dense=onHit!=null && focus<0 && data.heads.size()>5;
+                        if(dense && layer==2)overlay.score=false;
+                        if(dense && layer==1)overlay.box=false;
+                        check.setChecked(check.isEnabled() && (!dense || layer==0));
+                        check.setText(names[i]);
+                        check.setOnCheckedChangeListener((v,on)->{
+                            if(layer==0)overlay.mask=on;
+                            if(layer==1)overlay.box=on;
+                            if(layer==2)overlay.score=on;
+                            overlay.invalidate();
+                        });
+                        flex(layers,check);
+                    }
+                    if(!legend.isEmpty()) {
+                        LinearLayout key=column();round(key,DEEP,12);pad(key,12,8);
+                        for(int i=0;i<legend.size();i++)key.addView(text("●  "+legend.get(i),14,Overlay.color(data.heads.get(i),palette),true));
+                        extra.addView(key);
+                    }
+                    extra.addView(text(data.heads.isEmpty()?"No matches. Try a different model or target.":overlay.onHit==null?"Pinch to zoom. Drag to inspect details.":"Tap a target for details. Pinch to zoom.",13,GRAY,false));
+                    if(!data.warnings.isEmpty())extra.addView(text(data.warnings,13,RED,false));
+                });
+            } catch(Exception e) { runOnUiThread(()->{
+                if(pass==generation)extra.addView(text("Saved image or layer unavailable on this device.",14,RED,true));
+            }); }
+        });
+    }
     void edit(String name,String value,java.util.function.Consumer<String> save) {
         EditText input=new EditText(this);
         input.setText(value);
@@ -488,8 +507,10 @@ public class MainActivity extends Activity {
         List<Long> ids=new ArrayList<>(map.keySet());
         List<String> names=new ArrayList<>();
         for(String name:map.values())names.add(displayName(name));
-        names.add("+ New project");
-        names.add("Rename current project");
+        if(tab!=2) {
+            names.add("+ New project");
+            names.add("Rename current project");
+        }
         new AlertDialog.Builder(this).setTitle("Projects").setItems(names.toArray(new String[0]),(d,i)->{
             if(i<ids.size()) switchTo(ids.get(i));
             else {
@@ -505,7 +526,7 @@ public class MainActivity extends Activity {
         review.clear();
         project=id;
         prefs.edit().putLong("project",id).apply();
-        limit=30;tab=0;draw(false);
+        limit=30;if(tab!=2)tab=0;draw(false);
     }
     boolean pro() { return prefs.getBoolean("pro."+model(),false); }
     Parameters current(String id) {

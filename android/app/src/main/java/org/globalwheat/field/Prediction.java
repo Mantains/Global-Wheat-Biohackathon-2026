@@ -37,6 +37,21 @@ final class Prediction {
     // COCO stores signed, 5-bit groups and deltas against the run two places back.
     // Foreground runs traverse columns, while Android's pixel buffer traverses rows.
     static void decode(String s, int w, int h, int[] pixels, int color) {
+        runs(s,w,h,pixels,color,-1);
+    }
+    // A precise mask hit wins over an overlapping box. Use the closest box center in gaps.
+    static int pick(List<Head> heads,int height,float x,float y) {
+        int selected=-1;
+        double best=Double.POSITIVE_INFINITY;
+        for(Head head:heads) {
+            if(head.mask()!=null && runs(head.mask(),0,height,null,0,(int)x*height+(int)y))return head.idx();
+            if(x<head.x() || y<head.y() || x>=head.x()+head.w() || y>=head.y()+head.h())continue;
+            double distance=Math.hypot(x-head.x()-head.w()/2,y-head.y()-head.h()/2);
+            if(distance<best){best=distance;selected=head.idx();}
+        }
+        return selected;
+    }
+    private static boolean runs(String s,int w,int h,int[] pixels,int color,int probe) {
         int position = 0, previous = 0, older = 0, run = 0;
         for (int p = 0; p < s.length(); run++) {
             int value = 0, shift = 0, c;
@@ -49,16 +64,18 @@ final class Prediction {
             } while ((c & 32) != 0);
             if ((c & 16) != 0) value |= -1 << shift;
             if (run > 2) value += older;
-            if (value < 0 || value > w*h - position) throw invalid();
+            if (value < 0 || (probe<0 && value > w*h - position)) throw invalid();
             older = previous;
             previous = value;
             int end = position + value;
+            if (probe>=0 && probe<end)return (run & 1)!=0;
             if ((run & 1) != 0 && pixels != null) {
                 for (int i = position; i < end; i++) pixels[(i % h)*w + i/h] = color;
             }
             position = end;
         }
-        if (position != w*h) throw invalid();
+        if (probe<0 && position != w*h) throw invalid();
+        return false;
     }
 
     private static IllegalArgumentException invalid() {
