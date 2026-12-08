@@ -86,6 +86,8 @@ final class Store extends SQLiteOpenHelper {
         Parameters options() { return Parameters.read(model,params); }
         File result() { return new File(file.getParentFile(),file.getName()+".json"); }
         boolean full() { return options().full; }
+        // A resumable profile always saves its first pass at result(). Keep it intact.
+        boolean editable() { return (state.equals("waiting") || state.equals("failed")) && !result().exists(); }
         boolean done() { return state.equals("done"); }
     }
     Map<Long,String> projects() {
@@ -153,6 +155,31 @@ final class Store extends SQLiteOpenHelper {
     }
     void note(long id,String note) {
         getWritableDatabase().execSQL("UPDATE photos SET note=? WHERE id=?", new Object[]{note,id});
+    }
+    // Serialize with claim(). Reject the entire edit if the queue or another action changed a row.
+    synchronized boolean updateParameters(List<Photo> items,Parameters options) {
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for(Photo p:items) {
+                if(!p.equals(find(p.id())) || !p.editable())return false;
+                Parameters next=options;
+                if(items.size()>1 && Gateway.SAM.equals(options.model)) {
+                    Parameters previous=p.options();
+                    next=new Parameters(options.model,options.prompt,options.threshold,options.size,options.limit,
+                            previous.boxes,previous.points);
+                }
+                String json=next.json();
+                if(p.model().equals(next.model) && p.options().json().equals(json))continue;
+                ContentValues values=new ContentValues();
+                values.put("model",next.model);
+                values.put("params",json);
+                values.put("error","");
+                if(db.update("photos",values,"id=?",args(p.id()))!=1)return false;
+            }
+            db.setTransactionSuccessful();
+            return true;
+        }finally{db.endTransaction();}
     }
     synchronized boolean delete(List<Photo> items) {
         SQLiteDatabase db=getWritableDatabase();

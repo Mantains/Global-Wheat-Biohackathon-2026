@@ -205,6 +205,13 @@ final class Library {
         }));
         a.gap(top,10);top.addView(action(s("Cancel","取消"),GRAY,WHITE,this::clearSelection));
         bar.addView(top);
+        List<Photo> editable=new ArrayList<>();
+        for(Photo p:items)if(p.editable())editable.add(p);
+        if(!editable.isEmpty()) {
+            bar.addView(action(s("Edit parameters","编辑参数")+"  ·  "+editable.size(),INK,BRAND,
+                    ()->a.editParameters(editable,items.size()-editable.size())));
+            a.gap(bar,5);
+        }
         LinearLayout actions=a.row();
         a.flex(actions,action(s("Move","移动"),WHITE,GREEN,()->move(items)));
         if(!profiles.isEmpty()){

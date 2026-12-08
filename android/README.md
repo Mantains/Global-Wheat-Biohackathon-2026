@@ -73,7 +73,13 @@ The project ZIP adds **spikelets.csv** with one row per instance, box dimensions
 | SAM 3.1 | Prompt, threshold, input size, optional example boxes and points on reruns | Default app threshold 0.31, size 1008 px. |
 | WeVisOne | Prompt, maximum instances | Default 64, range 1–100. No scores. |
 
-Tap the model name on Capture to switch models. **Parameters** opens the editable controls directly and saves numeric settings per model. For Full profile, tap **8 requests / photo** to inspect its fixed prompts. The selected target carries across models. A record retains the exact request parameters used at intake, including when retried. Example coordinates use the saved JPEG, with origin at the top left. Use one JSON array for each field, such as `[[20,40,30,50,1]]` for boxes or `[[35,60,1]]` for points. Label 1 indicates a positive example and 0 a negative one.
+Tap the model name on Capture to switch models. **Parameters** opens the editable controls directly and saves numeric settings per model. For Full profile, tap **8 requests / photo** to inspect its fixed prompts. The selected target carries across models. These controls set defaults for future captures.
+
+On **Capture**, tap **Edit parameters** under a queued or failed record to change its model, target and model settings in place before upload. For example, replace `mouse` with `laptop` and tap **Save**. Check multiple rows and tap **Edit parameters · N** to apply one configuration to the eligible photos. Each SAM photo keeps its own example coordinates during bulk SAM edits. Switching away from SAM removes its examples. Active records and records with saved results (including partial profiles) are protected. Use **Run again** for a separate analysis of a completed record.
+
+Saving leaves upload settings and capture defaults alone. Waiting records use the new values when picked up. Failed records still need a retry. Turn off auto-upload before capture if you need time to review settings.
+
+Example coordinates use the saved JPEG, with origin at the top left. Use one JSON array for each field, such as `[[20,40,30,50,1]]` for boxes or `[[35,60,1]]` for points. Label 1 indicates a positive example and 0 a negative one.
 
 ## Export and privacy
 

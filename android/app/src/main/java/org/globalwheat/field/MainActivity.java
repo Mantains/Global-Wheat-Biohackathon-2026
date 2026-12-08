@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
             LINE=0xffdce3e0, DEEP=INK;
     LinearLayout nav,footer;
     final Map<Long,CheckBox> recordChecks=new LinkedHashMap<>();
+    final List<View> recordEdits=new ArrayList<>();
     static final int CAMERA=10, PICK=11, ZIP=12;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static final ExecutorService thumbs=Executors.newFixedThreadPool(2);
@@ -255,6 +256,7 @@ public class MainActivity extends Activity {
             View card=(View)check.getParent();
             round(card,on?MINT:WHITE,10);
         }
+        for(View edit:recordEdits)edit.setVisibility(library.selected.isEmpty()?View.VISIBLE:View.GONE);
         footer.removeAllViews();
         footer.addView(library.selected.isEmpty()?nav:library.toolbar());
     }
@@ -271,7 +273,7 @@ public class MainActivity extends Activity {
         if(detail!=0 || !(tab==0 || (tab==3 && library.kind!=null)))library.selected.clear();
         lastStatus=status();
         root.removeAllViews();
-        recordChecks.clear();review.detach();footer=null;nav=null;
+        recordChecks.clear();recordEdits.clear();review.detach();footer=null;nav=null;
         LinearLayout bar=row();
         pad(bar,16,4);bar.setBackgroundColor(WHITE);
         if(tab==2) {
@@ -504,6 +506,14 @@ public class MainActivity extends Activity {
                 info.addView(text(label(p),14,p.state().equals("failed")?RED:GREEN,true));
             }
             if(!p.error().isEmpty())info.addView(text(p.error(),14,p.state().equals("active")?GREEN:RED,false));
+            if(p.editable()) {
+                gap(info,4);
+                TextView edit=button(s("Edit parameters","编辑参数"),GREEN,MINT,
+                        ()->editParameters(Collections.singletonList(p),0));
+                edit.setContentDescription(s("Edit parameters for #","编辑参数 #")+p.id());
+                recordEdits.add(edit);
+                info.addView(edit);
+            }
             flex(card,info);
             if(!queue) {
                 CheckBox check=new CheckBox(this);
@@ -554,6 +564,10 @@ public class MainActivity extends Activity {
         if(p.done())block(text(analysisTime(p),13,GREEN,false),5);
         block(button(s("Manage record","管理记录"),GREEN,MINT,()->library.actions(p)),8);
         block(text(p.options().summary(),14,GRAY,false),4);
+        if(p.editable())block(button(s("Edit parameters","编辑参数"),INK,BRAND,
+                ()->editParameters(Collections.singletonList(p),0)),8);
+        else if(!p.done() && !p.state().equals("active"))
+            block(text(s("Partial results saved. Resume with the original settings.","已保存部分结果，继续分析将沿用原参数。"),14,GRAY,false),6);
         if(p.done())block(button(s("Open in Review  ›","查看结果  ›"),WHITE,GREEN,()->{
             library.session=p.session();library.all=false;library.kind=null;
             prefs.edit().putLong("session."+project,p.session()).apply();tab=2;review.open(p,Review.IMAGE);
@@ -736,72 +750,10 @@ public class MainActivity extends Activity {
         return edit;
     }
     void configure(String id,Photo repeat) {
-        boolean sam=id.equals(Gateway.SAM), wevis=id.equals(Gateway.WEVIS);
-        Parameters initial=current(id);
-        String target=repeat==null?current(id).prompt:repeat.options().prompt;
-        if(target.isEmpty())target="wheat head";
-        Parameters standard=Parameters.defaults(id).target(target.codePointCount(0,target.length())>120 && !sam?"wheat head":target);
-        LinearLayout panel=column();
-        pad(panel,22,10);
-        panel.addView(text(repeat==null?s("Applies only to new photos.","仅应用于新照片。"):s("This creates a separate record. Your original result and capture settings stay unchanged.","将创建独立记录，保留原始结果和采集设置。"),14,GRAY,false));
-        TextView defaults=text(s("Default   /   ","默认值   /   ")+standard.summary(),14,GREEN,true);
-        pad(defaults,0,10);
-        panel.addView(defaults);
-        LinearLayout fields=column();
-        panel.addView(fields);
-        EditText prompt=field(fields,s("Target in English  ·  ","英文目标  ·  ")+(sam?200:120)+s(" characters"," 个字符"),standard.prompt,InputType.TYPE_CLASS_TEXT);
-        EditText threshold=sam?field(fields,s("Confidence threshold  ·  0 to 1","置信度阈值  ·  0 到 1"),Double.toString(initial.threshold),
-                InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL):null;
-        Spinner sizes=new Spinner(this);
-        if(sam) {
-            gap(fields,10);
-            fields.addView(text(s("Model input size (px)","模型输入尺寸（像素）"),14,INK,true));
-            ArrayAdapter<Integer> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item);
-            for(int size:Parameters.SIZES)adapter.add(size);
-            sizes.setAdapter(adapter);
-            sizes.setSelection(adapter.getPosition(initial.size));
-            fields.addView(sizes,MATCH_PARENT,dp(48));
-            fields.addView(text(repeat==null?s("To add example boxes or points, open a record and choose Run again.","如需添加示例框或点，请打开记录并选择重新分析。"):s("Use pixels in this ","请输入这张 ")+repeat.w()+" × "+repeat.h()+s(" image. Label 1 includes an example and 0 excludes it. Leave blank for text only."," 图像上的像素坐标。标签 1 表示包含，0 表示排除，留空则只用文本。"),14,GRAY,false));
-        }
-        EditText boxes=sam && repeat!=null?field(fields,s("Boxes  ·  [[x,y,width,height,label]]","边框  ·  [[x,y,宽,高,标签]]"),"",InputType.TYPE_CLASS_TEXT):null;
-        EditText points=sam && repeat!=null?field(fields,s("Points  ·  [[x,y,label]]","点  ·  [[x,y,标签]]"),"",InputType.TYPE_CLASS_TEXT):null;
-        EditText limit=wevis?field(fields,s("Maximum instances  ·  1 to 100","最多实例数  ·  1 到 100"),""+initial.limit,InputType.TYPE_CLASS_NUMBER):null;
-        if(!sam)fields.addView(text(wevis?s("Higher limits can take longer. This model returns no scores.","上限越大耗时可能越长。此模型不返回分数。"):s("Use one target. SPROUT 2 returns up to 31 instances per photo.","请填写单个目标。SPROUT 2 每张照片最多返回 31 个实例。"),14,GRAY,false));
-        TextView error=text("",14,RED,true);
-        panel.addView(error);
-        ScrollView wrap=new ScrollView(this);
-        wrap.addView(panel);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(Parameters.title(id)).setView(wrap)
-            .setNegativeButton(s("Cancel","取消"),null).setNeutralButton(s("Reset","重置"),null)
-            .setPositiveButton(repeat==null?s("Save","保存"):s("Run","运行"),null).show();
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
-            prompt.setText(standard.prompt);
-            if(sam) {String defaultThreshold=Double.toString(standard.threshold);threshold.setText(defaultThreshold);sizes.setSelection(Arrays.binarySearch(Parameters.SIZES,standard.size));}
-            if(wevis){String defaultLimit=Integer.toString(standard.limit);limit.setText(defaultLimit);}
-            if(boxes!=null) {boxes.setText("");points.setText("");}
-            error.setText("");
-        });
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            try {
-                Parameters opt=new Parameters(id,prompt.getText().toString(),
-                    sam?Double.parseDouble(threshold.getText().toString().replace(',','.')):0.31,
-                    sam?(Integer)sizes.getSelectedItem():1008,wevis?Integer.parseInt(limit.getText().toString()):64,
-                    boxes==null?"":Parameters.geometry(boxes.getText().toString(),true,repeat.w(),repeat.h()),
-                    points==null?"":Parameters.geometry(points.getText().toString(),false,repeat.w(),repeat.h()));
-                if(repeat==null) {
-                    SharedPreferences.Editor edit=prefs.edit().remove("pro."+id);
-                    edit.putString("params."+id,opt.json()).putString("target",opt.prompt);
-                    edit.apply();
-                    draw(true);
-                } else {
-                    rerun(repeat,opt);
-                }
-                dialog.dismiss();
-            } catch(IllegalArgumentException ex) {
-                error.setText(ex instanceof NumberFormatException?s("Enter a valid number.","请输入有效数字。"):ex.getMessage());
-                wrap.post(()->wrap.fullScroll(View.FOCUS_DOWN));
-            }
-        });
+        new ParameterDialog(this,Collections.emptyList(),repeat).show(id,0);
+    }
+    void editParameters(List<Photo> items,int skipped) {
+        new ParameterDialog(this,items,null).show(items.get(0).model(),skipped);
     }
     void rerun(Photo source,Parameters options) {
         io.execute(()->{
@@ -852,7 +804,7 @@ public class MainActivity extends Activity {
         panel.addView(key);
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
         if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
-        gap(panel,12);panel.addView(text("WheatField  1.6.0",14,GRAY,false));
+        gap(panel,12);panel.addView(text("WheatField  1.6.1",14,GRAY,false));
         ScrollView wrap=new ScrollView(this);wrap.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(s("Settings","设置")).setView(wrap)
             .setNegativeButton(s("Cancel","取消"),null)

@@ -23,7 +23,28 @@ public class LibraryChecks extends Instrumentation {
             for(int i=0;i<3;i++)db.getWritableDatabase().execSQL(
                     "INSERT INTO photos(project,session,file,w,h,stamp,model,params) VALUES(1,?,?,40,60,10,?,?)",
                     new Object[]{first,"test-"+UUID.randomUUID(),Gateway.SPROUT,i==0?Parameters.profile().json():"{}"});
+            Store.Photo initial=db.find(3);
+            Parameters mouse=new Parameters(Gateway.SAM,"mouse",0.55,784,64,"","[[2,3,1]]");
+            check(db.updateParameters(Collections.singletonList(initial),mouse));
+            Store.Photo edited=db.find(3);
+            check(edited.options().prompt.equals("mouse") && edited.file().equals(initial.file())
+                    && edited.session()==initial.session() && edited.stamp()==initial.stamp());
+            check(!db.updateParameters(Collections.singletonList(initial),Parameters.profile()));
+            db.state(2,"failed","bad request",0);
+            List<Store.Photo> batch=Arrays.asList(edited,db.find(2));
+            Parameters laptop=mouse.target("laptop");
+            check(db.updateParameters(batch,laptop));
+            check(db.find(3).options().points.equals(mouse.points) && db.find(2).options().points.isEmpty());
+            check(db.find(2).state().equals("failed") && db.find(2).error().isEmpty());
+            check(db.find(3).options().prompt.equals("laptop") && db.find(2).options().size==784);
+            batch=Arrays.asList(db.find(3),db.find(2));
+            db.state(2,"active","",0);
+            check(!db.updateParameters(batch,Parameters.profile()) && db.find(3).equals(batch.get(0)));
+            check(!db.updateParameters(Collections.singletonList(db.find(2)),laptop));
+            db.state(2,"waiting","",0);
+            check(db.updateParameters(Arrays.asList(db.find(2),db.find(3)),Parameters.defaults(Gateway.SPROUT)));
             db.state(1,"done","",8);
+            check(!db.updateParameters(Collections.singletonList(db.find(1)),laptop));
             check(db.find(1).analyzed()>10 && db.find(1).kind().equals("profile"));
             check(db.find(2).kind().equals("target:wheat head") && db.find(2).analyzed()==0);
             List<Store.Photo> rows=db.photos(1);
