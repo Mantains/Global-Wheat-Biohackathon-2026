@@ -16,20 +16,23 @@ final class Store extends SQLiteOpenHelper {
         return instance;
     }
     private Store(Context c) {
-        super(c,"field.db",null,1);
+        super(c,"field.db",null,2);
         app = (android.app.Application)c;
     }
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT NOT NULL)");
-        db.execSQL("INSERT INTO projects VALUES(1,'首次采集')");
+        db.execSQL("INSERT INTO projects VALUES(1,'First project')");
         db.execSQL("CREATE TABLE photos(id INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER, stamp INTEGER, " +
                 "file TEXT, w INTEGER, h INTEGER, state TEXT DEFAULT 'waiting', error TEXT DEFAULT '', " +
-                "note TEXT DEFAULT '', heads INTEGER DEFAULT 0, model TEXT)");
+                "note TEXT DEFAULT '', heads INTEGER DEFAULT 0, model TEXT, params TEXT NOT NULL DEFAULT '{}')");
         db.execSQL("CREATE INDEX photo_project ON photos(project,id)");
     }
-    public void onUpgrade(SQLiteDatabase db,int before,int after) { throw new IllegalStateException(); }
+    public void onUpgrade(SQLiteDatabase db,int before,int after) {
+        if(before<2) db.execSQL("ALTER TABLE photos ADD COLUMN params TEXT NOT NULL DEFAULT '{}'");
+    }
     record Photo(long id, long project, long stamp, File file, int w, int h, String state,
-                 String error, String note, int heads, String model) {
+                 String error, String note, int heads, String model, String params) {
+        Parameters options() { return Parameters.read(model,params); }
         File result() { return new File(file.getParentFile(),file.getName()+".json"); }
         boolean done() { return state.equals("done"); }
     }
@@ -64,7 +67,7 @@ final class Store extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT * FROM photos WHERE "+where,args(id))) {
             while(c.moveToNext()) list.add(new Photo(c.getLong(0), c.getLong(1), c.getLong(2),
                     new File(app.getFilesDir(),c.getString(3)),c.getInt(4),c.getInt(5),c.getString(6),
-                    c.getString(7),c.getString(8),c.getInt(9),c.getString(10)));
+                    c.getString(7),c.getString(8),c.getInt(9),c.getString(10),c.getString(11)));
         }
         return list;
     }
@@ -88,7 +91,23 @@ final class Store extends SQLiteOpenHelper {
         if (p != null) state(p.id,"active","",0);
         return p;
     }
-    void add(long project, Uri uri, String model) throws IOException {
+    synchronized long rerun(Photo source, Parameters options) throws IOException {
+        File file=File.createTempFile("field_",".jpg",app.getFilesDir());
+        try {
+            java.nio.file.Files.copy(source.file().toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            ContentValues v=new ContentValues();
+            v.put("project",source.project());
+            v.put("stamp",System.currentTimeMillis());
+            v.put("w",source.w());
+            v.put("h",source.h());
+            v.put("model",options.model);
+            v.put("params",options.json());
+            v.put("file",file.getName());
+            v.put("note","Repeat of #"+source.id());
+            return getWritableDatabase().insertOrThrow("photos",null,v);
+        } catch(Exception e) {file.delete(); throw e;}
+    }
+    void add(long project, Uri uri, Parameters options) throws IOException {
         ImageDecoder.Source src = ImageDecoder.createSource(app.getContentResolver(),uri);
         Bitmap bitmap = ImageDecoder.decodeBitmap(src,(decoder,info,source)-> {
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();
@@ -104,7 +123,8 @@ final class Store extends SQLiteOpenHelper {
             }
             ContentValues v = new ContentValues();
             v.put("project",project);
-            v.put("model",model);
+            v.put("model",options.model);
+            v.put("params",options.json());
             v.put("file",file.getName());
             v.put("stamp",System.currentTimeMillis());
             v.put("w",bitmap.getWidth());

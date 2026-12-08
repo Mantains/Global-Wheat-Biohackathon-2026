@@ -34,7 +34,7 @@ public final class Upload extends Worker {
             Store.Photo p = db.claim();
             if (p == null) break;
             try {
-                String raw = Gateway.predict(Gateway.endpoint(p.model()), token, p.file());
+                String raw = Gateway.predict(Gateway.endpoint(p.options()), token, p.file());
                 Prediction prediction = new Prediction(raw,p.w(),p.h());
                 File temp = new File(p.result().getPath()+".tmp");
                 Files.write(temp.toPath(),raw.getBytes(StandardCharsets.UTF_8));
@@ -43,18 +43,18 @@ public final class Upload extends Worker {
             } catch (IOException e) {
                 Gateway.Failure http = e instanceof Gateway.Failure ? (Gateway.Failure)e : null;
                 if (http != null && (http.code == 401 || http.code == 403)) {
-                    db.state(p.id(),"waiting","请更新团队密钥",0);
+                    db.state(p.id(),"waiting","Update the team key",0);
                     prefs.edit().putBoolean("paused",true).apply();
                     break;
                 }
-                String msg = http == null ? "网络或文件读写失败" : "网关返回 " + http.getMessage();
+                String msg = http == null ? "Network or file error" : "Gateway returned " + http.getMessage();
                 if ((http == null || http.transientError()) && getRunAttemptCount() < 3) {
-                    db.state(p.id(),"waiting",msg+"，稍后自动重试",0);
+                    db.state(p.id(),"waiting",msg+". Will retry automatically",0);
                     return Result.retry();
                 }
                 db.state(p.id(),"failed",msg,0);
             } catch(Exception e) {
-                db.state(p.id(),"failed","无法解析结果，请检查图像和接口格式",0);
+                db.state(p.id(),"failed","Cannot parse the result. Check the image and model.",0);
             }
         }
         return Result.success();

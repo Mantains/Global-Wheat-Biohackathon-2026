@@ -7,12 +7,13 @@ import java.nio.file.Files;
 import java.util.UUID;
 
 final class Gateway {
-    static final String SPROUT = "sprout2-instance", SAM = "sam3.1-meta";
+    static final String SPROUT = "sprout2-instance", SAM = "sam3.1-meta", WEVIS = "wevisone-vl-4b";
     static URL endpoint(String model) throws MalformedURLException {
-        if (!SPROUT.equals(model) && !SAM.equals(model)) throw new IllegalArgumentException();
-        return new URL("https://api.global-wheat.com/models/" + model +
-                "/predict/upload?prompt=wheat%20head" +
-                (SAM.equals(model) ? "&imgsz=1008&confidence_threshold=0.31" : ""));
+        return endpoint(Parameters.defaults(model));
+    }
+    static URL endpoint(Parameters options) throws MalformedURLException {
+        return new URL("https://api.global-wheat.com/models/" + options.model +
+                "/predict/upload?" + options.query());
     }
 
     static final class Failure extends IOException {

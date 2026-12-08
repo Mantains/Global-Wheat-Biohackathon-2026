@@ -43,7 +43,7 @@ public class ContractTest {
     }
     @Test public void zipPreservesRawAndEscapesCsv() throws Exception {
         File jpg=File.createTempFile("wheat",".jpg");
-        Store.Photo p=new Store.Photo(21,8,0,jpg,4,3,"done","","=a,\"b\"",1,Gateway.SPROUT);
+        Store.Photo p=new Store.Photo(21,8,0,jpg,4,3,"done","","=a,\"b\"",1,Gateway.SPROUT,"{}");
         Files.write(p.result().toPath(),JSON.getBytes());
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         try {
