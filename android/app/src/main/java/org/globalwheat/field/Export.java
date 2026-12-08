@@ -15,7 +15,7 @@ final class Export {
         return "\"" + text.replace("\"","\"\"") + "\"";
     }
     static void write(OutputStream stream, String project, List<Store.Photo> photos) throws Exception {
-        StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc\r\n");
+        StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc,processing_mode,max_long_edge,jpeg_quality\r\n");
         StringBuilder items = new StringBuilder("photo_id,idx,x,y,width,height,score,area_px\r\n");
         StringBuilder traits=new StringBuilder(Profile.csvHeader());
         boolean profiles=false;
@@ -27,7 +27,12 @@ final class Export {
                     .append(',').append(p.w()).append(',').append(p.h()).append(',').append(p.done()?String.valueOf(p.heads()):"")
                     .append(',').append(csv(p.error())).append(',').append(csv(p.options().group())).append(',').append(csv(p.options().json()))
                     .append(',').append(p.session()).append(',').append(csv(p.sessionName())).append(',')
-                    .append(p.analyzed()>0?Instant.ofEpochMilli(p.analyzed()).toString():"").append("\r\n");
+                    .append(p.analyzed()>0?Instant.ofEpochMilli(p.analyzed()).toString():"");
+            ImageSettings settings = p.processing();
+            if (settings == null) rows.append(",legacy,,");
+            else rows.append(settings.fast() ? ",fast," : ",high,")
+                    .append(settings.longEdge()).append(',').append(settings.quality());
+            rows.append("\r\n");
                 zip.putNextEntry(new ZipEntry(name+".jpg"));
                 Files.copy(p.file().toPath(),zip);
                 zip.closeEntry();

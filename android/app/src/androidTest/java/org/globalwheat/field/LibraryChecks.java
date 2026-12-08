@@ -27,7 +27,27 @@ public class LibraryChecks extends Instrumentation {
         catch(Throwable e){report.putString("failure",e.toString());finish(0,report);}
     }
     static void check(boolean value){if(!value)throw new AssertionError();}
+    private static void verifyUpgrade(Context context) {
+        try (Store helper = new Store(context.getApplicationContext(), null);
+             android.database.sqlite.SQLiteDatabase old = android.database.sqlite.SQLiteDatabase.create(null)) {
+            old.execSQL("CREATE TABLE photos(id INTEGER PRIMARY KEY, project INTEGER, stamp INTEGER, " +
+                    "file TEXT, w INTEGER, h INTEGER, state TEXT, error TEXT, note TEXT, heads INTEGER, " +
+                    "model TEXT, params TEXT, session INTEGER, analyzed INTEGER)");
+            old.execSQL("INSERT INTO photos VALUES(4,2,100,'fixture.jpg',800,600,'done','','plot',7," +
+                    "'sprout2-instance','{}',3,200)");
+            helper.onUpgrade(old, 3, 4);
+            try (android.database.Cursor row = old.rawQuery(
+                    "SELECT id,session,analyzed,heads,note,original_uri,original_hash,long_edge,jpeg_quality FROM photos", null)) {
+                check(row.moveToFirst() && row.getLong(0) == 4 && row.getLong(1) == 3 && row.getLong(2) == 200);
+                check(row.getInt(3) == 7 && row.getString(4).equals("plot"));
+                check(row.getString(5).isEmpty() && row.getString(6).isEmpty());
+                check(row.isNull(7) && row.isNull(8) && !row.moveToNext());
+            }
+        }
+    }
+
     public static void verify(Context c) {
+        verifyUpgrade(c);
         try(Store db=new Store(c.getApplicationContext(),null)) {
             long first=db.sessions(1).keySet().iterator().next();
             long second=db.session(1,0,"Field B");

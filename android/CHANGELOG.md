@@ -4,6 +4,12 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.8.0 (build 12)
+
+- Choose Fast or High resolution for capture, pending records and reruns. Preserve the existing JPEG when no change is requested.
+- Link new records to their originals, verify source content before rebuilding, and remap SAM examples to the new JPEG dimensions. Older records keep their saved copies.
+- Add image preparation settings to records.csv. Original locations and fingerprints remain private.
+
 ## 1.7.0 (build 11)
 
 - Camera saves an unmodified original to Pictures/WheatField. Gallery imports keep their existing originals. A failed album write can be retried separately from analysis.

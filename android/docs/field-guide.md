@@ -6,10 +6,26 @@ WheatField captures field photographs, queues offline work and sends normalized 
 
 1. Choose the project and session at the top of Capture. Use **Library → Project actions** to rename, export or delete a project. Add plot and cultivar notes by opening a record.
 2. Select **Wheat heads** for plants in a field or **Spikelets** for a close-up of one ear. Start with **SPROUT 2**. A count of 31 can mean the model reached its limit. Check the overlay before using the count.
-3. Choose **Camera** or **Gallery**. After you confirm a photo, **Camera** saves the original supplied by the camera app to **Pictures/WheatField**. **Gallery** imports do not make a second gallery copy. For analysis the app corrects orientation, scales the long side to at most 1008 px for standard capture or 3072 px and 3.8 MP for Full profile and saves an sRGB JPEG at quality 93. If the album write fails, free up space and use **Retry saving originals to Gallery** on Capture. This retry never uploads photos. Android 9 requires storage permission for camera originals.
+3. Choose **Camera** or **Gallery**. After you confirm a photo, **Camera** saves the original supplied by the camera app to **Pictures/WheatField**. **Gallery** imports do not make a second gallery copy. The [image processing](#image-processing) setting controls the separate analysis JPEG. If the album write fails, free up space and use **Retry saving originals to Gallery** on Capture. This retry never uploads photos. Android 9 requires storage permission for camera originals.
 4. Enter the team key under **Settings** when ready to upload all queued photos to api.global-wheat.com. The app encrypts it with Android Keystore. **Queue** shows the current project. Pause and resume apply across projects.
 5. Inspect masks, boxes and available scores. **Count spikelets** uses SPROUT 2 on an existing head photo. **Run again** creates a separate record with independent model settings. Neither changes the first result.
 6. In **Review**, choose **Wheat heads** or **Spikelets**, then **Counts** for distributions and counts by photo. Counts include repeated analyses and overlapping views. Separate repeated records before reporting plot totals.
+
+## Image processing
+
+On **Capture**, tap **Image processing** above Camera and Gallery. New single-model captures default to **Fast**. Full profile defaults to **High resolution**. The app remembers these two preferences separately. Settings are captured when the camera or picker opens.
+
+| Mode | Maximum long edge | JPEG quality |
+| --- | --- | --- |
+| Fast | 1008 px | 93 |
+| High resolution | 1536, 2048, 2560 or 3072 px | 80, 85, 90, 93, 95 or 100 |
+
+Both modes correct orientation, preserve aspect ratio, avoid upscaling and encode an sRGB JPEG. A 3.8 megapixel ceiling limits memory use. For example, 5568 × 3712 becomes 1008 × 672 in Fast and approximately 2386 × 1592 at the 3072 setting. The details page shows actual dimensions. Higher quality increases upload size and cannot recover lost details. SAM input size is a separate model parameter. Each request sends the whole analysis copy.
+
+- **Change queued photos.** Open a record or check multiple rows, then tap **Image processing**. Select only editable photos with linked originals. Changing the image preserves model settings and rescales SAM examples. Changes to an existing queue do not schedule an upload. Turn off automatic uploads before capture to allow time for editing.
+- **Run again.** For a completed record, choose another run, then keep the saved JPEG or select a new image setting. Full profile also offers a choice when all sources are linked. The original result stays intact. A model-only edit or a Count spikelets shortcut reuses the saved analysis copy.
+- **Unavailable originals.** Older records and some one-time document providers have no durable link. Import the original again to create a new linked record. If the file changed or access was lost, restore it or reimport it. A failed in-place batch leaves all previous copies intact.
+- **Export.** In records.csv, width and height describe the uploaded copy. The processing_mode, max_long_edge and jpeg_quality columns describe how it was made. Legacy rows have unknown limits. Original URIs and content fingerprints stay private.
 
 ## Projects, sessions and records
 
@@ -31,7 +47,7 @@ Checkboxes indicate selection only. Analyzed rows show the count, including zero
 
 ## Full profile for one ear per image
 
-On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and analyze the same stored JPEG. In **Capture** or **Library**, check records and choose **Profile** to queue the eligible subset. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
+On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and create a separate analysis. In **Capture** or **Library**, check records and choose **Profile** to queue the eligible subset. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
 
 Each photo makes eight sequential requests to the team gateway. The queue saves each successful JSON response before the next request. Retry resumes at the first missing pass. Pausing takes effect between requests. A completed profile needs all eight responses, including valid empty responses. The raw layers can be viewed offline.
 

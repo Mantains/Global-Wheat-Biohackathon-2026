@@ -8,6 +8,7 @@ WheatField is an Android client for collecting wheat photos in the field. A rese
 | --- | --- |
 | Collect, review or export photos | [Field guide](android/docs/field-guide.md) |
 | Build the app or run checks | [Android quick start](android/README.md) |
+| Join the Android team | [Collaboration guide](android/CONTRIBUTING.md) |
 | Plan work or review a change | [Project charter and working agreements](AGENTS.md) |
 | Understand data flow and failure cases | [Architecture](android/docs/architecture.md) |
 | Prepare an Android build | [Release procedure](android/docs/releases.md) |

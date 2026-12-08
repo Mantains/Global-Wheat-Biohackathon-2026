@@ -53,6 +53,12 @@ final class CaptureScreen {
         }
         a.block(models,4);
         if(!full)a.block(a.text(a.current(a.model()).summary()+(a.model().equals(Gateway.WEVIS)?s("  /  no scores","  /  无分数"):""),14,GRAY,false),0);
+        ImageSettings settings = ImagePreferences.read(a.prefs, full);
+        TextView processing = a.button(s("Image processing", "图像处理") + "   ·   " +
+                a.processing.label(settings) + "  ›", GREEN, WHITE, () -> a.processing.capture(full));
+        processing.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        a.pad(processing, 0, 4);
+        a.block(processing, 2);
         LinearLayout buttons=a.row();
         TextView camera=a.button(s("Camera","拍照"),INK,BRAND,a.intake::camera);
         camera.setTextSize(16);camera.setMinHeight(a.dp(54));

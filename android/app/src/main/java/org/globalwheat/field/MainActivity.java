@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     ScrollView scroll;
     long project, detail, exportProject;
     final Library library=new Library(this);
+    final ProcessingDialog processing = new ProcessingDialog(this);
     final CaptureScreen capture=new CaptureScreen(this);
     final PhotoIntake intake=new PhotoIntake(this);
     int tab, limit=30;
@@ -466,26 +467,31 @@ public class MainActivity extends Activity {
         }
     }
     void batch(List<Photo> batch) {
-        new AlertDialog.Builder(this).setTitle(s("Run full profiles?","开始综合分析？"))
-            .setMessage(batch.size()+s(" records · 8 requests each. Originals are kept."," 条记录，每条 8 次请求，原记录保留。")
-                +(automatic()?"":s(" Auto-upload is off. Start uploads in Queue.","自动上传已关闭，请在队列中手动上传。")))
-            .setNegativeButton(s("Cancel","取消"),null).setPositiveButton(s("Queue","加入队列"),(d,w)->{
+        processing.profile(batch, settings -> {
             library.clearSelection();
             toast(s("Preparing ","正在准备 ")+batch.size()+s(" profiles"," 份综合分析"));
             io.execute(()->{
                 int added=0;
-                for(Photo p:batch)try {db.rerun(p,Parameters.profile());added++;}catch(Exception ignored){}
+                for(Photo p:batch)try {db.rerun(p,Parameters.profile(),settings);added++;}catch(Exception ignored){}
                 if(added>0)Upload.schedule(this);
                 String message=s("Queued ","已加入队列 ")+added+s(" of "," / ")+batch.size()+s(" profiles"," 份综合分析");
                 runOnUiThread(()->{
                     if(!isDestroyed()){toast(message);if((tab==0 || tab==3) && detail==0 && library.selected.isEmpty()){tab=1;draw(false);}}
                 });
             });
-        }).show();
+        });
     }
     void showPhoto(Photo p) {
         block(text(title()+"  /  "+p.sessionName()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
         block(text(label(p)+"    "+p.model(),20,INK,true),8);
+        block(text(processing.label(p.processing()),14,GRAY,false),4);
+        if (!p.original().available()) {
+            block(text(s("No original linked. Import the original again to change resolution.",
+                    "未关联原图。如需更改分辨率，请重新导入原图。"),14,GRAY,false),4);
+        } else if (p.editable()) {
+            block(button(s("Image processing","图像处理"),GREEN,MINT,
+                    () -> processing.edit(Collections.singletonList(p))),8);
+        }
         if(p.done())block(text(analysisTime(p),13,GREEN,false),5);
         block(button(s("Manage record","管理记录"),GREEN,MINT,()->library.actions(p)),8);
         block(text(p.options().summary(),14,GRAY,false),4);
@@ -499,7 +505,7 @@ public class MainActivity extends Activity {
         }),10);
         showImage(p,null);
         if(!p.full() && !p.state().equals("active"))
-            block(button(s("Run full profile   /   8 passes","综合分析   /   8 次请求"),WHITE,GREEN,()->rerun(p,Parameters.profile())),12);
+            block(button(s("Run full profile   /   8 passes","综合分析   /   8 次请求"),WHITE,GREEN,()->processing.profile(Collections.singletonList(p), value -> rerun(p,Parameters.profile(),value))),12);
         if(p.done() && p.heads()>=(p.model().equals(Gateway.SPROUT)?31:p.model().equals(Gateway.WEVIS)?p.options().limit:Integer.MAX_VALUE))
             block(text(s("Instance limit reached. Some targets may be missing.","已达到实例数量上限，部分目标可能遗漏。"),14,RED,true),8);
         if(p.done()) {
@@ -680,15 +686,18 @@ public class MainActivity extends Activity {
     void editParameters(List<Photo> items,int skipped) {
         new ParameterDialog(this,items,null).show(items.get(0).model(),skipped);
     }
-    void rerun(Photo source,Parameters options) {
+    void rerun(Photo source, Parameters options) {
+        rerun(source, options, null);
+    }
+    void rerun(Photo source,Parameters options, ImageSettings settings) {
         io.execute(()->{
             try {
-                long created=db.rerun(source,options);
+                long created=db.rerun(source,options,settings);
                 Upload.schedule(this);
                 runOnUiThread(()->{
                     if(!isDestroyed() && detail==source.id()){detail=created;draw(false);}
                 });
-            } catch(Exception e) {runOnUiThread(()->toast(s("Could not copy the photo for analysis.","无法复制照片进行分析。")));}
+            } catch(Exception e) {runOnUiThread(()->toast(s("Check original access and storage, or reuse the saved JPEG.","请检查原图权限及存储空间，或沿用现有 JPEG。")));}
         });
     }
     CheckBox preference(LinearLayout panel,String name,String key,boolean fallback) {

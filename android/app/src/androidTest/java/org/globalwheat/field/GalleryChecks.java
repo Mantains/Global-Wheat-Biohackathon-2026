@@ -43,11 +43,44 @@ final class GalleryChecks {
                     check(file.getName().equals(row.getString(2)));
                 }
                 long session=db.sessions(1).keySet().iterator().next();
-                db.add(1,session,Uri.fromFile(file),Parameters.defaults(Gateway.SPROUT));
+                OriginalLink link = OriginalLink.retain(context, published, false);
+                check(link.available());
+                Parameters sam = new Parameters(Gateway.SAM, "wheat head", 0.31, 784, 64, "", "[[100,200,1]]");
+                db.add(1, session, Uri.fromFile(file), sam, ImageSettings.FAST, link);
                 check(file.delete());
                 Store.Photo stored=db.photos(1).get(0);
                 check(stored.w()==1008 && stored.h()==672 && stored.file().exists());
-                check(db.delete(db.photos(1)) && !stored.file().exists());
+                check(stored.original().equals(link) && stored.processing().fast());
+                check(db.reprocess(db.photos(1), ImageSettings.HIGH));
+                Store.Photo high = db.find(stored.id());
+                check(high.w() == 2016 && high.h() == 1344 && !stored.file().exists());
+                check(high.state().equals("waiting") && high.options().points.equals("[[200,400,1]]"));
+                check(high.options().size == 784 && high.stamp() == stored.stamp());
+                long repeat = db.rerun(high, Parameters.profile(), ImageSettings.FAST);
+                check(db.find(repeat).w() == 1008 && db.find(repeat).original().equals(link));
+                check(db.find(high.id()).equals(high));
+                check(!db.reprocess(java.util.Collections.singletonList(stored), ImageSettings.HIGH));
+                check(db.find(high.id()).equals(high));
+                db.state(repeat,"active","",0);
+                check(!db.reprocess(Arrays.asList(high,db.find(repeat)),ImageSettings.FAST));
+                check(db.find(high.id()).equals(high) && high.file().exists());
+                db.state(repeat,"waiting","",0);
+                check(db.reprocess(db.photos(1), new ImageSettings(1536, 85)));
+                for (Store.Photo resized : db.photos(1)) {
+                    check(resized.w() == 1536 && resized.h() == 1024 && resized.processing().quality() == 85);
+                }
+                // Simulate content replacement at a stable URI, after staging a valid first item.
+                db.getWritableDatabase().execSQL("UPDATE photos SET original_hash='changed' WHERE id=?",
+                        new Object[]{stored.id()});
+                java.util.List<Store.Photo> before = db.photos(1);
+                try {
+                    db.reprocess(before, ImageSettings.FAST);
+                    throw new AssertionError("Expected a fingerprint mismatch");
+                } catch (java.io.IOException expected) {
+                    check(before.equals(db.photos(1)));
+                    for (Store.Photo unchanged : before) check(unchanged.file().isFile());
+                }
+                check(db.delete(db.photos(1)) && !high.file().exists());
                 try(InputStream in=context.getContentResolver().openInputStream(published)) {
                     ByteArrayOutputStream original=new ByteArrayOutputStream();
                     byte[] buffer=new byte[4096];

@@ -208,8 +208,15 @@ final class Library {
         List<Photo> editable=new ArrayList<>();
         for(Photo p:items)if(p.editable())editable.add(p);
         if(!editable.isEmpty()) {
-            bar.addView(action(s("Edit parameters","编辑参数")+"  ·  "+editable.size(),INK,BRAND,
+            LinearLayout edits = a.row();
+            a.flex(edits, action(s("Edit parameters","编辑参数")+"  ·  "+editable.size(),INK,BRAND,
                     ()->a.editParameters(editable,items.size()-editable.size())));
+            if (editable.stream().allMatch(p -> p.original().available())) {
+                a.gap(edits, 6);
+                a.flex(edits, action(s("Image processing","图像处理")+" · "+editable.size(),GREEN,MINT,
+                        () -> a.processing.edit(editable)));
+            }
+            bar.addView(edits);
             a.gap(bar,5);
         }
         LinearLayout actions=a.row();
