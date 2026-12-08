@@ -21,6 +21,7 @@ final class PhotoIntake {
     private final MainActivity a;
     private long project,session;
     private Parameters options;
+    private ImageSettings processing;
     private File cameraFile;
     int unsaved;
 
@@ -33,6 +34,8 @@ final class PhotoIntake {
         state.putLong("pendingSession",session);
         state.putString("model",options.model);
         state.putString("options",options.json());
+        state.putInt("captureEdge", processing.longEdge());
+        state.putInt("captureQuality", processing.quality());
         if(cameraFile!=null)state.putString("camera",cameraFile.getPath());
     }
     void restore(Bundle state) {
@@ -40,6 +43,8 @@ final class PhotoIntake {
         project=state.getLong("target");
         session=state.getLong("pendingSession",a.library.session);
         options=Parameters.read(state.getString("model"),state.getString("options","{}"));
+        processing = new ImageSettings(state.getInt("captureEdge", options.full ? 3072 : 1008),
+                state.getInt("captureQuality", 93));
         String path=state.getString("camera");
         if(path!=null)cameraFile=new File(path);
     }
@@ -60,6 +65,7 @@ final class PhotoIntake {
         project=a.project;
         session=a.library.session;
         options=a.prefs.getBoolean("full",false)?Parameters.profile():a.current(a.model());
+        processing = ImagePreferences.read(a.prefs, options.full);
         a.startActivityForResult(intent,code);
     }
     void camera() {
@@ -92,6 +98,7 @@ final class PhotoIntake {
         if(request!=CAMERA && request!=PICK)return;
         File source=cameraFile;
         Parameters selected=options;
+        ImageSettings settings=processing;
         long target=project,batch=session;
         cameraFile=null;
         options=null;
@@ -102,7 +109,7 @@ final class PhotoIntake {
         if(selected==null)return;
         if(request==CAMERA) {
             if(source==null)return;
-            io.execute(()->acceptCamera(source,target,batch,selected));
+            io.execute(()->acceptCamera(source,target,batch,selected,settings));
         } else if(data!=null) {
             List<Uri> uris=new ArrayList<>();
             ClipData clip=data.getClipData();
@@ -111,18 +118,28 @@ final class PhotoIntake {
             if(uris.isEmpty())return;
             a.toast(s("Processing ","正在处理 ")+uris.size()+s(" photos"," 张照片"));
             io.execute(()->{
-                int ok=0;
-                for(Uri uri:uris)if(add(target,batch,uri,selected))ok++;
+                int ok = 0;
+                int unlinked = 0;
+                for (Uri uri : uris) {
+                    OriginalLink link = OriginalLink.retain(a, uri, true);
+                    if (add(target, batch, uri, selected, settings, link)) {
+                        ok++;
+                        if (!link.available()) unlinked++;
+                    }
+                }
                 if(ok>0)Upload.schedule(a);
-                finish(s("Saved ","已保存 ")+ok+" / "+uris.size()+(ok==uris.size()?"":s(". Check file formats and storage.","。请检查文件格式和存储空间。")));
+                String message = s("Saved ", "已保存 ") + ok + " / " + uris.size();
+                if (ok != uris.size()) message += s(". Check formats and storage.", "。请检查格式和存储空间。");
+                if (unlinked > 0) message += s(" Originals not linked: ", " 未关联原图数量：") + unlinked;
+                finish(message);
             });
         }
     }
-    private boolean add(long target,long batch,Uri uri,Parameters selected) {
-        try { a.db.add(target,batch,uri,selected);return true; }
+    private boolean add(long target,long batch,Uri uri,Parameters selected, ImageSettings settings, OriginalLink link) {
+        try { a.db.add(target,batch,uri,selected,settings,link);return true; }
         catch(IOException | RuntimeException e) { return false; }
     }
-    private void acceptCamera(File source,long target,long batch,Parameters selected) {
+    private void acceptCamera(File source,long target,long batch,Parameters selected, ImageSettings settings) {
         if(!OriginalAlbum.valid(source)) {
             if(source.length()==0)source.delete();
             finish(s("The camera returned no readable image.","相机没有返回可读取的图片。"));
@@ -131,8 +148,11 @@ final class PhotoIntake {
         File original;
         try { original=OriginalAlbum.confirm(source); }
         catch(IOException e) { original=source; }
-        boolean saved=publish(original);
-        boolean added=add(target,batch,Uri.fromFile(original),selected);
+        Uri published = publish(original);
+        boolean saved = published != null;
+        Uri local = Uri.fromFile(original);
+        OriginalLink link = OriginalLink.retain(a, saved ? published : local, false);
+        boolean added = add(target, batch, local, selected, settings, link);
         if(saved)original.delete();
         if(added)Upload.schedule(a);
         if(!saved)finish(added?s("Record saved. Original still waiting for Gallery.","记录已保存，原图尚未保存到相册。"):
@@ -140,14 +160,20 @@ final class PhotoIntake {
         else finish(added?s("Original saved to Pictures/WheatField.","原图已保存至 Pictures/WheatField。"):
                 s("Original saved to Gallery. Import it again to create a record.","原图已存入相册，请从相册重新导入以创建记录。"));
     }
-    private boolean publish(File file) {
-        try { OriginalAlbum.publish(a,file);return true; }
-        catch(IOException | RuntimeException e) { return false; }
+    private Uri publish(File file) {
+        try { return OriginalAlbum.publish(a,file); }
+        catch(IOException | RuntimeException e) { return null; }
     }
     void retry() {
         if(!canSave(RETRY_PERMISSION))return;
         io.execute(()->{
-            for(File file:OriginalAlbum.pending(a))if(publish(file))file.delete();
+            for (File file : OriginalAlbum.pending(a)) {
+                Uri published = publish(file);
+                if (published != null) {
+                    a.db.albumSaved(file, published);
+                    file.delete();
+                }
+            }
             finish(OriginalAlbum.pending(a).length==0?s("Originals saved to Gallery.","原图已保存到相册。"):
                     s("Some originals are still waiting. Check storage.","部分原图仍未保存到相册，请检查存储空间。"));
         });

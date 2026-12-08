@@ -43,7 +43,8 @@ public class ContractTest {
     }
     @Test public void zipPreservesRawAndEscapesCsv() throws Exception {
         File jpg=File.createTempFile("wheat",".jpg");
-        Store.Photo p=new Store.Photo(21,8,0,jpg,4,3,"done","","=a,\"b\"",1,Gateway.SPROUT,"{}",3,"Plot A",1000);
+        Store.Photo p=new Store.Photo(21,8,0,jpg,4,3,"done","","=a,\"b\"",1,Gateway.SPROUT,"{}",3,"Plot A",1000,
+                new OriginalLink("content://private/example", "private-fingerprint"), ImageSettings.HIGH);
         Files.write(p.result().toPath(),JSON.getBytes());
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         try {
@@ -52,6 +53,9 @@ public class ContractTest {
             ZipInputStream in=new ZipInputStream(new ByteArrayInputStream(out.toByteArray()));
             for(ZipEntry e;(e=in.getNextEntry())!=null;)entries.put(e.getName(),new String(in.readAllBytes()));
             assertEquals(4,entries.size());
+            assertTrue(entries.get("records.csv").contains(",high,3072,93"));
+            assertFalse(entries.get("records.csv").contains("content://private"));
+            assertFalse(entries.get("records.csv").contains("private-fingerprint"));
             assertEquals(JSON,entries.get("photos/21.json"));
             assertTrue(entries.get("records.csv").contains("\"'=a,\"\"b\"\"\""));
             assertTrue(entries.get("records.csv").contains(",3,\"Plot A\",1970-01-01T00:00:01Z"));

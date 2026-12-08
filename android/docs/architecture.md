@@ -8,7 +8,9 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 | --- | --- | --- |
 | Capture and navigation | MainActivity, CaptureScreen, Library, ParameterDialog | Select a project and session. Snapshot the request at intake. Distinguish defaults, pending edits and reruns. |
 | Photo intake | PhotoIntake, OriginalAlbum | Keep camera and picker results separate. Publish only confirmed camera bytes to the system gallery. Retry album writes independently of the upload queue. |
-| Local records | Store | Normalize to a private JPEG, maintain SQLite links, serialize claims and batch mutations. |
+| Image processing | ImageSettings, ImagePreferences, ProcessingDialog | Define size and quality, persist the two capture defaults and present user choices. |
+| Source and geometry | OriginalLink, ImageProcessor, ImageGeometry | Verify original bytes, create a private sRGB JPEG and map examples onto its coordinate system. |
+| Local records | Store | Maintain SQLite links and serialize claims and batch mutations. |
 | Network and secrets | Upload, Gateway, Vault | Check policy before work, scope manual IDs, encrypt the team key and handle retries. |
 | Model contract | Parameters, Prediction, Profile | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |
 | Review | Review, Overlay, Distribution, DetectionList, CropData, CropView | Read saved results, aggregate only the chosen scope and crop in memory. |
@@ -23,3 +25,14 @@ SQLite transactions protect metadata. Filesystem writes have a separate failure 
 ## Where to add tests
 
 Use JVM tests for deterministic parsing, bounding boxes, grouping and missing fields. Use LibraryChecks for SQLite and queue policy. Validate UI, lifecycle, migration and file access on a test device. A gateway response change requires a small synthetic example and expected local result. Record the gateway model ID and coordinate convention in the PR.
+
+
+## Original links and replacement
+
+Schema 4 adds original_uri, original_hash, long_edge and jpeg_quality. Schema 3 rows retain their existing files and get no guessed links or image settings. Camera originals use a MediaStore URI. Gallery documents use persisted read access when the provider supports it. A pending album save can temporarily use a private path. Store updates the link after album retry and releases document access after deletion of the last referring record.
+
+ImageSettings.fit is a pure sizing function. ImageProcessor performs decoding on the worker thread. A change of preset requires a matching SHA-256 fingerprint. A missing or changed original fails the rebuild. An unchanged preset can reuse the saved copy. Geometry uses independent X and Y ratios after integer rounding. Masks and boxes from completed runs remain tied to their own JPEG.
+
+For an in-place batch, stage new files first, then check every snapshot inside a transaction shared with worker claims. Roll back all metadata if any photo changed. Delete staged files on failure or old copies after commit. SQLite cannot atomically delete files. A process death between staging and cleanup can leave unreferenced private copies. Preserve referenced files when introducing any future cleanup job.
+
+A downgrade to an app that expects schema 3 cannot open schema 4. Recover with a compatible forward build and the same signing identity. Never clear a participant's storage to downgrade.

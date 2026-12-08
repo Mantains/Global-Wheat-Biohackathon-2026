@@ -23,6 +23,7 @@ final class ParameterDialog {
     private LinearLayout fields,target;
     private String id,original;
     private boolean full;
+    private ImageSettings processing;
     private AlertDialog dialog;
 
     ParameterDialog(MainActivity a,List<Photo> items,Photo repeat) {
@@ -56,6 +57,15 @@ final class ParameterDialog {
             a.gap(panel,8);
             model=a.button("",GREEN,MINT,this::choose);
             panel.addView(model);
+        }
+        if (repeat != null && repeat.original().available()) {
+            TextView image = a.button(s("Image processing · Keep JPEG", "图像处理 · 沿用现有 JPEG"), GREEN, MINT, () -> {});
+            image.setOnClickListener(v -> a.processing.show(processing,
+                    s("Only the new record will change.", "仅应用于新记录。"), true, s("Apply", "应用"), value -> {
+                        processing = value;
+                        image.setText(a.processing.label(value));
+                    }));
+            panel.addView(image);
         }
         target=a.column();panel.addView(target);
         targetLabel=a.text("",14,INK,true);a.gap(target,10);target.addView(targetLabel);
@@ -157,7 +167,7 @@ final class ParameterDialog {
                 a.toast(s("Parameters saved","参数已保存"));
             } else a.toast(s("Records changed. Nothing saved. Select again.","记录状态已变化，未保存，请重新选择。"));
             a.draw(true);
-        } else if(repeat!=null)a.rerun(repeat,opt);
+        } else if(repeat!=null)a.rerun(repeat,opt,processing);
         else {
             a.prefs.edit().remove("pro."+id).putString("params."+id,opt.json()).putString("target",opt.prompt).apply();
             a.draw(true);

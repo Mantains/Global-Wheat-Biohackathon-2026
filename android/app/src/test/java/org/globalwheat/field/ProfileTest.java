@@ -67,7 +67,7 @@ public class ProfileTest {
     @Test public void profileExportContainsEachRawMaskAndCoverage()throws Exception {
         Profile.write(Profile.summary(base),simulate().toString());
         Parameters options=Parameters.profile();
-        Store.Photo p=new Store.Photo(4,1,1,photo,2,2,"done","","",1,options.model,options.json(),1,"Session 1",0);
+        Store.Photo p=new Store.Photo(4,1,1,photo,2,2,"done","","",1,options.model,options.json(),1,"Session 1",0,OriginalLink.NONE,null);
         assertTrue(p.full());
         assertFalse(options.query().contains("full_profile"));
         ByteArrayOutputStream out=new ByteArrayOutputStream();

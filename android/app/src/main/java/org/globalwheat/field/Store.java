@@ -3,7 +3,6 @@ package org.globalwheat.field;
 import android.content.*;
 import android.database.*;
 import android.database.sqlite.*;
-import android.graphics.*;
 import android.net.Uri;
 import java.io.*;
 import java.util.*;
@@ -11,12 +10,14 @@ import java.util.*;
 final class Store extends SQLiteOpenHelper {
     private static Store instance;
     final android.app.Application app;
+    private final ImageProcessor processor;
     static synchronized Store get(Context c) {
         if (instance == null) instance = new Store(c.getApplicationContext(),"field.db");
         return instance;
     }
     Store(Context c,String databaseName) {
-        super(c,databaseName,null,3);
+        super(c,databaseName,null,4);
+        processor = new ImageProcessor(c);
         app = (android.app.Application)c;
     }
     public void onCreate(SQLiteDatabase db) {
@@ -27,10 +28,20 @@ final class Store extends SQLiteOpenHelper {
                 "note TEXT DEFAULT '', heads INTEGER DEFAULT 0, model TEXT, params TEXT NOT NULL DEFAULT '{}')");
         db.execSQL("CREATE INDEX photo_project ON photos(project,id)");
         addSessions(db);
+        addImageMetadata(db);
     }
     public void onUpgrade(SQLiteDatabase db,int before,int after) {
         if(before<2) db.execSQL("ALTER TABLE photos ADD COLUMN params TEXT NOT NULL DEFAULT '{}'");
         if(before<3)addSessions(db);
+        if(before<4)addImageMetadata(db);
+    }
+    private static void addImageMetadata(SQLiteDatabase db) {
+        // Legacy copies may have been rerun with a different model. Never infer their preset.
+        db.execSQL("ALTER TABLE photos ADD COLUMN original_uri TEXT NOT NULL DEFAULT ''");
+        db.execSQL("ALTER TABLE photos ADD COLUMN original_hash TEXT NOT NULL DEFAULT ''");
+        db.execSQL("ALTER TABLE photos ADD COLUMN long_edge INTEGER");
+        db.execSQL("ALTER TABLE photos ADD COLUMN jpeg_quality INTEGER");
+        db.execSQL("CREATE INDEX photo_original ON photos(original_uri)");
     }
     private static void addSessions(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions(id INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER NOT NULL, name TEXT NOT NULL)");
@@ -81,7 +92,8 @@ final class Store extends SQLiteOpenHelper {
         }finally{db.endTransaction();}
     }
     record Photo(long id, long project, long stamp, File file, int w, int h, String state,
-                 String error, String note, int heads, String model, String params,long session,String sessionName,long analyzed) {
+                 String error, String note, int heads, String model, String params,long session,String sessionName,long analyzed,
+                 OriginalLink original, ImageSettings processing) {
         String kind(){return full()?"profile":"target:"+options().group();}
         Parameters options() { return Parameters.read(model,params); }
         File result() { return new File(file.getParentFile(),file.getName()+".json"); }
@@ -142,10 +154,24 @@ final class Store extends SQLiteOpenHelper {
     }
     private List<Photo> query(String where, long id) {
         List<Photo> list = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT photos.*, (SELECT name FROM sessions WHERE id=photos.session) FROM photos WHERE "+where,args(id))) {
-            while(c.moveToNext()) list.add(new Photo(c.getLong(0), c.getLong(1), c.getLong(2),
-                    new File(app.getFilesDir(),c.getString(3)),c.getInt(4),c.getInt(5),c.getString(6),
-                    c.getString(7),c.getString(8),c.getInt(9),c.getString(10),c.getString(11),c.getLong(12),c.getString(14),c.getLong(13)));
+        String sql = "SELECT id,project,stamp,file,w,h,state,error,note,heads,model,params,session,analyzed," +
+                "original_uri,original_hash,long_edge,jpeg_quality," +
+                "(SELECT name FROM sessions WHERE id=photos.session) AS session_name " +
+                "FROM photos WHERE " + where;
+        try (Cursor c = getReadableDatabase().rawQuery(sql,args(id))) {
+            int edge = c.getColumnIndexOrThrow("long_edge");
+            int quality = c.getColumnIndexOrThrow("jpeg_quality");
+            int uri = c.getColumnIndexOrThrow("original_uri");
+            int hash = c.getColumnIndexOrThrow("original_hash");
+            int sessionName = c.getColumnIndexOrThrow("session_name");
+            while (c.moveToNext()) {
+                ImageSettings settings = c.isNull(edge) ? null : new ImageSettings(c.getInt(edge), c.getInt(quality));
+                list.add(new Photo(c.getLong(0), c.getLong(1), c.getLong(2),
+                        new File(app.getFilesDir(),c.getString(3)),c.getInt(4),c.getInt(5),c.getString(6),
+                        c.getString(7),c.getString(8),c.getInt(9),c.getString(10),c.getString(11),
+                        c.getLong(12),c.getString(sessionName),c.getLong(13),
+                        new OriginalLink(c.getString(uri),c.getString(hash)),settings));
+            }
         }
         return list;
     }
@@ -196,6 +222,7 @@ final class Store extends SQLiteOpenHelper {
         for(Photo p:items) {
             p.file().delete();
             Profile.remove(p.result());
+            releaseIfUnused(p.original());
         }
     }
     synchronized Photo claim(long project,long[] ids) {
@@ -213,56 +240,114 @@ final class Store extends SQLiteOpenHelper {
         state(p.id(),"active","",0);
         return p;
     }
-    synchronized long rerun(Photo source, Parameters options) throws IOException {
-        Photo current=find(source.id());
-        if(current==null || current.session()!=source.session())throw new IOException("Record removed");
-        File file=File.createTempFile("field_",".jpg",app.getFilesDir());
-        try {
-            java.nio.file.Files.copy(source.file().toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            ContentValues v=new ContentValues();
-            v.put("project",source.project());
-            v.put("session",source.session());
-            v.put("stamp",System.currentTimeMillis());
-            v.put("w",source.w());
-            v.put("h",source.h());
-            v.put("model",options.model);
-            v.put("params",options.json());
-            v.put("file",file.getName());
-            v.put("note",(options.full?"Profile of #":"Repeat of #")+source.id()+(source.note().isEmpty()?"":"  "+source.note()));
-            return getWritableDatabase().insertOrThrow("photos",null,v);
-        } catch(Exception e) {file.delete(); throw e;}
+    private synchronized void releaseIfUnused(OriginalLink original) {
+        if (!original.available()) return;
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM photos WHERE original_uri=? LIMIT 1", new String[]{original.location()})) {
+            if (!rows.moveToFirst()) original.release(app);
+        }
     }
-    void add(long project,long session, Uri uri, Parameters options) throws IOException {
-        ImageDecoder.Source src = ImageDecoder.createSource(app.getContentResolver(),uri);
-        Bitmap bitmap = ImageDecoder.decodeBitmap(src,(decoder,info,source)-> {
-            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-            double scale = Math.min(1,(options.full?3072.0:1008.0)/Math.max(w,h));
-            if(options.full)scale=Math.min(scale,Math.sqrt(3800000.0/((double)w*h)));
-            decoder.setTargetSize(Math.max(1,(int)Math.round(w*scale)),Math.max(1,(int)Math.round(h*scale)));
-            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
-        });
-        File file = File.createTempFile("field_",".jpg",app.getFilesDir());
+
+    private static ContentValues imageValues(ImageProcessor.Copy copy, Parameters options) {
+        ContentValues values = new ContentValues();
+        values.put("file", copy.file().getName());
+        values.put("w", copy.width());
+        values.put("h", copy.height());
+        if (copy.settings() != null) {
+            values.put("long_edge", copy.settings().longEdge());
+            values.put("jpeg_quality", copy.settings().quality());
+        }
+        values.put("model", options.model);
+        values.put("params", options.json());
+        return values;
+    }
+
+    private synchronized long insert(long project, long session, ImageProcessor.Copy copy, OriginalLink link,
+                                     Parameters options, String note) throws IOException {
+        if (!sessions(project).containsKey(session)) throw new IOException("Session removed");
+        ContentValues values = imageValues(copy, options);
+        values.put("project", project);
+        values.put("session", session);
+        values.put("stamp", System.currentTimeMillis());
+        values.put("original_uri", link.location());
+        values.put("original_hash", link.digest());
+        values.put("note", note);
+        return getWritableDatabase().insertOrThrow("photos", null, values);
+    }
+
+    void add(long project, long session, Uri uri, Parameters options, ImageSettings settings,
+             OriginalLink link) throws IOException {
+        ImageProcessor.Copy copy = null;
         try {
-            try (OutputStream out = new FileOutputStream(file)) {
-                if(!bitmap.compress(Bitmap.CompressFormat.JPEG,93,out)) throw new IOException("JPEG");
-            }
-            ContentValues v = new ContentValues();
-            v.put("project",project);
-            v.put("session",session);
-            v.put("model",options.model);
-            v.put("params",options.json());
-            v.put("file",file.getName());
-            v.put("stamp",System.currentTimeMillis());
-            v.put("w",bitmap.getWidth());
-            v.put("h",bitmap.getHeight());
-            synchronized(this) {
-                if(!sessions(project).containsKey(session))throw new IOException("Session removed");
-                getWritableDatabase().insertOrThrow("photos",null,v);
-            }
-        } catch (Exception e) {
-            file.delete();
+            copy = processor.encode(uri, settings);
+            insert(project, session, copy, link, options, "");
+        } catch (IOException | RuntimeException e) {
+            if (copy != null) copy.file().delete();
+            releaseIfUnused(link);
             throw e;
-        } finally { bitmap.recycle(); }
+        }
+    }
+
+    synchronized void albumSaved(File pending, Uri published) {
+        ContentValues values = new ContentValues();
+        values.put("original_uri", published.toString());
+        getWritableDatabase().update("photos", values, "original_uri=?",
+                new String[]{Uri.fromFile(pending).toString()});
+    }
+
+    long rerun(Photo source, Parameters options, ImageSettings settings) throws IOException {
+        ImageProcessor.Copy copy = settings == null || settings.equals(source.processing())
+                ? processor.duplicate(source) : processor.rebuild(source, settings);
+        try {
+            Parameters mapped = ImageGeometry.remap(options, source.w(), source.h(), copy.width(), copy.height());
+            String note = (options.full ? "Profile of #" : "Repeat of #") + source.id()
+                    + (source.note().isEmpty() ? "" : "  " + source.note());
+            synchronized (this) {
+                if (!source.equals(find(source.id()))) throw new IOException("Record changed");
+                return insert(source.project(), source.session(), copy, source.original(), mapped, note);
+            }
+        } catch (IOException | RuntimeException e) {
+            copy.file().delete();
+            throw e;
+        }
+    }
+
+    // Decode outside the write transaction. Commit new paths together, then retire old JPEGs.
+    boolean reprocess(List<Photo> items, ImageSettings settings) throws IOException {
+        Map<Photo, ImageProcessor.Copy> staged = new LinkedHashMap<>();
+        boolean committed = false;
+        try {
+            for (Photo p : items) {
+                if (!p.editable()) return false;
+                if (!settings.equals(p.processing())) staged.put(p, processor.rebuild(p, settings));
+            }
+            committed = swapCopies(items, staged);
+            return committed;
+        } finally {
+            for (Map.Entry<Photo, ImageProcessor.Copy> entry : staged.entrySet()) {
+                File obsolete = committed ? entry.getKey().file() : entry.getValue().file();
+                obsolete.delete();
+            }
+        }
+    }
+
+    private synchronized boolean swapCopies(List<Photo> items, Map<Photo, ImageProcessor.Copy> staged) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (Photo p : items) {
+                if (!p.equals(find(p.id())) || !p.editable()) return false;
+                ImageProcessor.Copy copy = staged.get(p);
+                if (copy == null) continue;
+                Parameters options = ImageGeometry.remap(p.options(), p.w(), p.h(), copy.width(), copy.height());
+                ContentValues values = imageValues(copy, options);
+                values.put("error", "");
+                if (db.update("photos", values, "id=?", args(p.id())) != 1) return false;
+            }
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
     }
 }

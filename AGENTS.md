@@ -35,6 +35,8 @@ These are proposed priorities. Use the issue tracker for assignment and status. 
 
 ## Development and review
 
+Use the [Android collaboration guide](android/CONTRIBUTING.md) for branch setup, review responsibilities and cross-module handoffs. Record who owns the change and who verifies it in the issue or PR. Keep image preparation controls independent from gateway model parameters. New presets require sizing and geometry tests. Source access changes require data-loss and privacy checks.
+
 - Start from `android/wheatfield`. Use a short-lived `feat/<topic>`, `fix/<topic>` or `chore/<topic>` branch. Target the Android integration branch in the PR. Leave the event's `main` branch and Renku configuration alone for Android work.
 - Enable the [repository hooks](.githooks/pre-commit) with `git config core.hooksPath .githooks`. Never bypass them. Agents must have explicit authorization to commit or publish. Human contributors own and review generated code.
 - Before review, run [the build checks](android/README.md), include a regression test for behavior changes, and report any skipped checks. For UI changes include sanitized evidence. For persistence changes include migration, rollback and export impact. For gateway changes include a synthetic contract example.
