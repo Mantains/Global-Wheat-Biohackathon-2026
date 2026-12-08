@@ -3,7 +3,8 @@ package org.globalwheat.field;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.*;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
@@ -20,8 +21,12 @@ import static android.view.ViewGroup.LayoutParams.*;
 import static org.globalwheat.field.Store.Photo;
 
 public class MainActivity extends Activity {
-    static final int PAPER=0xfff5f6f0, INK=0xff142e26, GREEN=0xff126148, DEEP=0xff114c3c,
-            MINT=0xffdeeee4, GRAY=0xff576e65, WHITE=Color.WHITE, GOLD=0xffffd477, RED=0xffa53e28;
+    // GWHS brand green needs dark text. Use the darker action green on white.
+    static final int PAPER=0xfff3f4f5, INK=0xff282f34, GREEN=0xff167549, BRAND=0xff2eb872,
+            MINT=0xffe6f6ee, GRAY=0xff53616a, WHITE=Color.WHITE, RED=0xffa43227,
+            LINE=0xffdce3e0, DEEP=INK;
+    LinearLayout nav,footer;
+    final Map<Long,CheckBox> recordChecks=new LinkedHashMap<>();
     static final int CAMERA=10, PICK=11, ZIP=12;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static final ExecutorService thumbs=Executors.newFixedThreadPool(2);
@@ -179,12 +184,32 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(r));
         v.setBackground(bg);
     }
+    void feedback(View v,int radius) {
+        GradientDrawable mask=new GradientDrawable();
+        mask.setColor(WHITE);mask.setCornerRadius(dp(radius));
+        v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x302eb872),null,mask));
+        v.setFocusable(true);
+    }
+    void divider(int top) {
+        View line=new View(this);line.setBackgroundColor(LINE);
+        block(line,top);line.getLayoutParams().height=dp(1);
+    }
+    void mark(TextView t,boolean active) {
+        t.setSelected(active);
+        if(active) {
+            GradientDrawable fill=new GradientDrawable();
+            fill.setColor(MINT);fill.setCornerRadius(dp(10));fill.setStroke(dp(2),GREEN);
+            t.setBackground(fill);
+        }
+    }
     TextView text(String value,int size,int color,boolean bold) {
         TextView t=new TextView(this);
         t.setText(value);
         t.setTextSize(size);
+        t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));
+        t.setFontFeatureSettings("tnum");
         t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);
+
         t.setGravity(Gravity.CENTER_VERTICAL);
         return t;
     }
@@ -193,7 +218,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(48));
         pad(t,12,8);
-        round(t,bg,14);
+        round(t,bg,10);feedback(t,10);
         t.setOnClickListener(v->action.run());
         t.setFocusable(true);
         return t;
@@ -209,10 +234,29 @@ public class MainActivity extends Activity {
     String model() { return prefs.getString("model",Gateway.SPROUT); }
     boolean paused() { return prefs.getBoolean("paused",false); }
     boolean automatic(){return Upload.automatic(prefs);}
+    String autoLabel(){return automatic()?s("Auto-upload on","自动上传已开启"):s("Auto-upload off","自动上传已关闭");}
     String status() {
+        return autoLabel()+" / "+queueState();
+    }
+    String queueState() {
         if(paused())return s("Queue paused","队列已暂停");
-        if(!automatic())return s("Auto-upload off","自动上传已关闭");
-        return prefs.contains("secret")?s("Auto-upload on","自动上传已开启"):s("Key needed","需要密钥");
+        if(!prefs.contains("secret"))return s("Key needed","需要密钥");
+        return automatic()?s("Ready","已就绪"):s("Manual upload","手动上传");
+    }
+    void goQueue(){
+        if(tab==2 && detail==0)review.rememberProject();
+        detail=0;tab=1;highlight=-1;layerRecord=-1;limit=30;draw(false);
+    }
+    void updateSelection() {
+        for(Map.Entry<Long,CheckBox> e:recordChecks.entrySet()){
+            CheckBox check=e.getValue();
+            boolean on=library.selected.contains(e.getKey());
+            check.setChecked(on);
+            View card=(View)check.getParent();
+            round(card,on?MINT:WHITE,10);
+        }
+        footer.removeAllViews();
+        footer.addView(library.selected.isEmpty()?nav:library.toolbar());
     }
     String displayName(String name) {
         if("首次采集".equals(name))return s("First project","首次采集");
@@ -227,8 +271,9 @@ public class MainActivity extends Activity {
         if(detail!=0 || !(tab==0 || (tab==3 && library.kind!=null)))library.selected.clear();
         lastStatus=status();
         root.removeAllViews();
+        recordChecks.clear();review.detach();footer=null;nav=null;
         LinearLayout bar=row();
-        pad(bar,16,6);
+        pad(bar,16,4);bar.setBackgroundColor(WHITE);
         if(tab==2) {
             review.header(bar);
         } else if(detail!=0) {
@@ -236,17 +281,14 @@ public class MainActivity extends Activity {
             gap(bar,12);
             flex(bar,text(s("Record #","记录 #")+detail,19,INK,true));
         } else {
-            ImageView logo=new ImageView(this);
-            logo.setImageResource(R.drawable.wheat);
-            bar.addView(logo,dp(34),dp(34));
-            gap(bar,10);
-            flex(bar,text(tab==3?s("Library","资料库"):"WheatField",19,INK,true));
+            View accent=new View(this);round(accent,BRAND,2);bar.addView(accent,dp(5),dp(26));gap(bar,9);
+            flex(bar,text(tab==3?s("Library","资料库"):tab==1?s("Queue","队列"):"WheatField",21,INK,true));
         }
         bar.addView(button(s("Settings","设置"),GREEN,WHITE,this::settings));
         root.addView(bar);
         scroll=new ScrollView(this);
-        body=column();
-        body.setPadding(dp(18),0,dp(18),dp(28));
+        body=column();body.setBackgroundColor(tab==0?WHITE:PAPER);
+        body.setPadding(dp(16),0,dp(16),dp(24));
         scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         if(detail!=0) {
@@ -254,23 +296,14 @@ public class MainActivity extends Activity {
             if(p==null) { detail=0;draw(false);return; }
             if(tab==2)review.photo(p);else showPhoto(p);
         } else {
-            LinearLayout projectBar=row();
-            TextView select=text(title()+"  ▾",25,INK,true);
-            select.setMaxLines(2);
-            select.setEllipsize(TextUtils.TruncateAt.END);
-            select.setMinHeight(dp(52));
-            select.setOnClickListener(v->projects());
-            flex(projectBar,select);
-            if(tab!=2)projectBar.addView(button(s("Export project","导出项目"),GREEN,MINT,this::export));
-            block(projectBar,6);
-            if(tab==0 || tab==2)library.bar();
+            library.bar();
             if(tab==0) home();
             if(tab==1) queue();
             if(tab==2) review.project();
             if(tab==3) library.tree();
-            LinearLayout nav=row();
+            nav=row();
             nav.setBackgroundColor(WHITE);
-            pad(nav,12,8);
+            pad(nav,8,6);
             String[] tabs={s("Capture","采集"),s("Queue","队列"),s("Review","查看结果"),s("Library","资料库")};
             for(int i=0;i<tabs.length;i++) {
                 int index=i;
@@ -279,30 +312,20 @@ public class MainActivity extends Activity {
                     if(index==3)library.kind=null;
                     tab=index;limit=30;draw(false);
                 });
-                pad(navButton,2,6);flex(nav,navButton);
+                int[] icons={R.drawable.capture,R.drawable.queue,R.drawable.review,R.drawable.library};
+                Drawable icon=getDrawable(icons[i]).mutate();icon.setTint(tab==i?GREEN:GRAY);
+                navButton.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
+                navButton.setCompoundDrawablePadding(dp(2));navButton.setSelected(index==tab);
+                pad(navButton,2,5);flex(nav,navButton);
             }
-            root.addView(library.selected.isEmpty()?nav:library.toolbar());
+            footer=column();root.addView(footer);updateSelection();
         }
         ScrollView target=scroll;
         if(tab==2)review.restoreScroll(target,y);
         else if(y>0)target.post(()->target.scrollTo(0,y));
     }
     void home() {
-        LinearLayout hero=column();
-        round(hero,DEEP,22);
-        pad(hero,14,12);
-        LinearLayout stats=row();
-        long done=photos.stream().filter(Photo::done).count();
-        flex(stats,text(done+" / "+photos.size()+s(" analyzed"," 已分析"),16,WHITE,true));
-        stats.addView(text(status(),13,0xffcde6d7,false));
-        hero.addView(stats);gap(hero,10);
-        LinearLayout buttons=row();
-        flex(buttons,button(s("Camera","拍照"),INK,GOLD,this::camera));
-        gap(buttons,10);
-        flex(buttons,button(s("Gallery","相册"),WHITE,0xff31715e,this::gallery));
-        hero.addView(buttons);
-        block(hero,12);
-        LinearLayout targets=row();
+        LinearLayout targets=row();round(targets,PAPER,12);pad(targets,3,3);
         boolean full=prefs.getBoolean("full",false);
         String selected=full?"full":current(model()).group();
         String[] options={"wheat head","wheat spikelet","full"};
@@ -310,64 +333,100 @@ public class MainActivity extends Activity {
         for(int i=0;i<options.length;i++) {
             String target=options[i];
             boolean active=target.equals(selected);
-            if(i>0)gap(targets,6);
-            TextView choice=button(labels[i],active?WHITE:GREEN,active?DEEP:WHITE,()->{
+            if(i>0)gap(targets,3);
+            TextView choice=button(labels[i],active?GREEN:INK,active?MINT:PAPER,()->{
                 SharedPreferences.Editor edit=prefs.edit().putBoolean("full",target.equals("full"));
                 if(!target.equals("full"))edit.putString("target",target);
                 edit.apply();draw(true);
             });
-            choice.setSelected(active);pad(choice,3,6);flex(targets,choice);
+            mark(choice,active);pad(choice,3,6);flex(targets,choice);
         }
         block(targets,10);
+        LinearLayout models=row();
         if(full) {
-            block(button(s("SPROUT 2   /   8 passes   ·   Parameters","SPROUT 2   /   8 次请求   ·   参数"),GREEN,MINT,()->{
-                StringBuilder info=new StringBuilder(s("Full profile uses eight fixed prompts. Select a single target to edit its parameters.","综合分析使用八组固定提示词。选择单个目标即可编辑参数。"));
+            flex(models,text("SPROUT 2",15,INK,true));
+            TextView prompts=button(s("8 requests / photo  ›","每张 8 次请求  ›"),GREEN,WHITE,()->{
+                StringBuilder info=new StringBuilder(s("One ear per photo. These eight prompts are fixed. Choose a single target to edit parameters.","每张照片拍摄一个麦穗。以下八组提示词固定，选择单个目标即可编辑参数。"));
                 for(Profile.Pass pass:Profile.Pass.values())info.append("\n\n").append(passName(pass)).append("  ·  ").append(pass.model()).append("\n").append(pass.prompt());
                 new AlertDialog.Builder(this).setTitle(s("Full profile","综合分析")).setMessage(info)
                         .setPositiveButton(s("Close","关闭"),null).show();
-            }),8);
-            block(text(s("One ear per photo. Includes spikelet counts, trait labels and masks.","每张照片拍摄一个麦穗。包含小穗计数、性状标签和掩膜。"),13,GRAY,false),8);
+            });
+            prompts.setContentDescription(s("View eight fixed prompts per photo","查看每张照片的八组固定提示词"));
+            models.addView(prompts);
         } else {
-            if(selected.equals("wheat spikelet"))
-                block(text(s("Photograph one ear close up. Keep all visible spikelets in focus.","近距离拍摄单个麦穗，确保所有可见小穗清晰。"),13,GRAY,false),6);
-            LinearLayout models=row();
-            flex(models,button(s("Model   /   ","模型   /   ")+Parameters.title(model())+"  ▾",GREEN,WHITE,()->choose(null)));
-            gap(models,8);
-            models.addView(button(s("Parameters","参数"),GREEN,MINT,()->configure(model(),null)));
-            block(models,12);
-            block(text(current(model()).summary()+(model().equals(Gateway.WEVIS)?s("  /  no scores","  /  无分数"):""),13,GRAY,false),7);
+            TextView modelPicker=button(Parameters.title(model())+"  ▾",INK,WHITE,()->choose(null));
+            modelPicker.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);pad(modelPicker,0,4);
+            modelPicker.setContentDescription(s("Model, ","模型，")+Parameters.title(model()));
+            flex(models,modelPicker);gap(models,8);
+            models.addView(button(s("Parameters","参数"),GREEN,WHITE,()->configure(model(),null)));
         }
-        if(!prefs.contains("secret")) block(button(s("Add team key  ›","添加团队密钥  ›"),GREEN,MINT,this::settings),12);
+        block(models,4);
+        if(!full)block(text(current(model()).summary()+(model().equals(Gateway.WEVIS)?s("  /  no scores","  /  无分数"):""),14,GRAY,false),0);
+        LinearLayout buttons=row();
+        TextView camera=button(s("Camera","拍照"),INK,BRAND,this::camera);
+        camera.setTextSize(16);camera.setMinHeight(dp(54));
+        camera.setCompoundDrawablesWithIntrinsicBounds(R.drawable.capture,0,0,0);
+        camera.setGravity(Gravity.CENTER);
+        camera.setCompoundDrawablePadding(dp(5));
+        pad(camera,12,8);
+        flex(buttons,camera);gap(buttons,8);
+        TextView gallery=button(s("Gallery","相册"),GREEN,MINT,this::gallery);
+        Drawable photoIcon=getDrawable(R.drawable.gallery).mutate();photoIcon.setTint(GREEN);
+        gallery.setCompoundDrawablesWithIntrinsicBounds(photoIcon,null,null,null);
+        gallery.setMinHeight(dp(54));gallery.setTextSize(16);flex(buttons,gallery);block(buttons,10);
+        long done=photos.stream().filter(Photo::done).count();
+        LinearLayout stats=row();
+        flex(stats,text(autoLabel(),14,GRAY,false));
+        stats.addView(text(done+" / "+photos.size()+s(" analyzed"," 已分析"),14,INK,true));
+        block(stats,12);
+        if(automatic() && !prefs.contains("secret"))block(button(s("Add team key  ›","添加团队密钥  ›"),GREEN,MINT,this::settings),8);
+        if(paused() || done!=photos.size()) {
+            long failed=photos.stream().filter(p->p.state().equals("failed")).count();
+            String pending=(photos.size()-done-failed)+s(" pending"," 待处理");
+            if(failed>0)pending+="  ·  "+failed+s(" failed"," 失败");
+            block(button((paused()?queueState()+"  ·  ":"")+pending+s("   /   Queue  ›","   /   队列  ›"),failed>0?RED:GREEN,PAPER,this::goQueue),8);
+        }
+        divider(14);
         LinearLayout recent=row();
-        flex(recent,text(s("Records","记录"),18,INK,true));
-        recent.addView(text(s("Check to move, profile or delete","勾选可移动、分析或删除"),12,GRAY,false));
-        block(recent,10);
+        flex(recent,text(s("Records","记录"),19,INK,true));
+        recent.addView(text(photos.size()+s(photos.size()==1?" record":" records"," 条记录"),14,GRAY,false));
+        block(recent,14);
         records(false);
     }
     void queue() {
-        block(text(status()+s("  ·  This project","  ·  当前项目"),17,INK,true),16);
+        LinearLayout summary=column();round(summary,WHITE,12);pad(summary,16,14);
+        summary.addView(text(autoLabel(),16,INK,true));
+        gap(summary,6);
+        long pending=photos.stream().filter(p->!p.done()).count();
+        long failures=photos.stream().filter(p->p.state().equals("failed")).count();
+        long active=photos.stream().filter(p->p.state().equals("active")).count();
+        String state=paused() || !prefs.contains("secret")?queueState():active>0?s("Analyzing","分析中"):
+                pending==0?s("Queue empty","队列为空"):automatic()?s("Automatic queue","自动队列"):s("Manual upload","手动上传");
+        summary.addView(text(state+"  ·  "+(pending-failures-active)+s(" waiting"," 等待中")+"  ·  "+failures+s(" failed"," 失败"),14,failures>0?RED:GRAY,false));
+        block(summary,12);
         if(automatic())block(text(s("Uploads run in capture order across projects. Pausing lets the current request finish.","所有项目按采集顺序上传。暂停后，当前请求会继续完成。"),14,GRAY,false),8);
         else block(text(s("New photos stay on this phone. Upload waiting records in this project once, or enable Auto-upload in Settings.","新照片只保存在手机上。可单次上传此项目待处理的记录，或在设置中开启自动上传。"),14,GRAY,false),8);
         long[] waiting=photos.stream().filter(p->p.state().equals("waiting") || p.state().equals("active")).mapToLong(Photo::id).sorted().toArray();
         if(!automatic() && waiting.length>0) {
-            TextView once=button(s("Upload once","单次上传")+" · "+waiting.length,WHITE,GREEN,()->{
+            String upload=prefs.contains("secret")?s("Upload once","单次上传")+" · "+waiting.length:s("Add team key","添加团队密钥");
+            TextView once=button(upload,INK,BRAND,()->{
                 if(!prefs.contains("secret")){settings();return;}
                 Upload.once(this,project,waiting);
                 toast(s("Scheduled for upload when connected","已安排联网后上传"));
             });
             once.setEnabled(!paused());if(paused())once.setAlpha(.45f);
             block(once,12);
-            if(paused())block(text(s("Resume the queue to upload once.","请先恢复队列再单次上传。"),13,GRAY,false),6);
+            if(paused())block(text(s("Resume the queue to upload once.","请先恢复队列再单次上传。"),14,GRAY,false),6);
         }
         LinearLayout actions=row();
-        flex(actions,button(paused()?s("Resume all","全部恢复"):s("Pause all","全部暂停"),WHITE,GREEN,()->{
+        flex(actions,button(paused()?s("Resume all","全部恢复"):s("Pause all","全部暂停"),paused()?WHITE:GREEN,paused()?GREEN:WHITE,()->{
             if(paused() && !prefs.contains("secret")) { settings();return; }
             prefs.edit().putBoolean("paused",!paused()).apply();
             Upload.schedule(this);
             draw(false);
         }));
-        gap(actions,8);
-        flex(actions,button(automatic()?s("Retry failed","重试失败记录"):s("Requeue failed","失败记录重新排队"),GREEN,MINT,()->{
+        if(failures>0)gap(actions,8);
+        if(failures>0)flex(actions,button(automatic()?s("Retry failed","重试失败记录"):s("Requeue failed","失败记录重新排队"),GREEN,MINT,()->{
             for(Photo p:photos)if(p.state().equals("failed")) db.state(p.id(),"waiting","",0);
             Upload.schedule(this);
             draw(false);
@@ -388,6 +447,13 @@ public class MainActivity extends Activity {
         if(time==0)return s("Analyzed · time unavailable","已分析 · 时间未知");
         return (p.analyzed()>0?s("Analyzed ","分析完成 "):s("Result saved ","结果保存 "))+new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date(time));
     }
+    String compactTime(Photo p) {
+        long time=p.analyzed()>0?p.analyzed():(p.full()?Profile.summary(p.result()):p.result()).lastModified();
+        if(time==0)return s("Analyzed","已分析");
+        java.time.LocalDate day=java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        String pattern=day.equals(java.time.LocalDate.now())?"HH:mm":day.getYear()==java.time.LocalDate.now().getYear()?"MM/dd HH:mm":"yyyy/MM/dd HH:mm";
+        return (p.analyzed()>0?s("Analyzed","已分析"):s("Result saved","结果保存"))+" · "+new SimpleDateFormat(pattern,Locale.US).format(new Date(time));
+    }
     void records(boolean queue){records(queue,photos);}
     void records(boolean queue,List<Photo> records) {
         if(!queue){
@@ -403,13 +469,13 @@ public class MainActivity extends Activity {
                 break;
             }
             LinearLayout card=row();
-            round(card,library.selected.contains(p.id())?MINT:WHITE,16);
-            pad(card,10,10);
+            round(card,WHITE,10);feedback(card,10);
+            pad(card,tab==0?4:10,12);
             ImageView thumb=new ImageView(this);
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
             round(thumb,MINT,10);
             thumb.setClipToOutline(true);
-            card.addView(thumb,dp(64),dp(64));
+            card.addView(thumb,dp(60),dp(72));
             Bitmap cached=cache.get(p.id());
             if(cached!=null)thumb.setImageBitmap(cached);
             else thumbs.execute(()->{
@@ -428,30 +494,34 @@ public class MainActivity extends Activity {
             name.setEllipsize(TextUtils.TruncateAt.END);
             info.addView(name);
             gap(info,4);
-            info.addView(text((queue?p.sessionName()+"  ·  ":"")+date(p)+"  ·  "+(p.full()?s("Full profile","综合分析"):Parameters.title(p.model())),12,GRAY,false));
-            if(p.done())info.addView(text(analysisTime(p),12,GREEN,false));
-            if(!p.error().isEmpty())info.addView(text(p.error(),12,p.state().equals("active")?GREEN:RED,false));
+            String model=p.full()?s("Full profile","综合分析"):Parameters.title(p.model());
+            if(queue)info.addView(text(p.sessionName()+"  ·  "+date(p),14,GRAY,false));
+            if(p.done()) {
+                info.addView(text(model+"  ·  "+label(p),14,GRAY,false));
+                info.addView(text(compactTime(p),14,GREEN,false));
+            }else{
+                info.addView(text(model+(queue?"":"  ·  "+date(p)),14,GRAY,false));
+                info.addView(text(label(p),14,p.state().equals("failed")?RED:GREEN,true));
+            }
+            if(!p.error().isEmpty())info.addView(text(p.error(),14,p.state().equals("active")?GREEN:RED,false));
             flex(card,info);
-            TextView badge=text((p.done()?"✓  ":"")+label(p),13,p.state().equals("failed")?RED:GREEN,true);
-            round(badge,p.done()?(library.selected.contains(p.id())?WHITE:MINT):PAPER,10);
-            pad(badge,9,6);
-            LinearLayout side=column();side.setGravity(Gravity.END);
-            badge.setMaxWidth(dp(118));side.addView(badge,WRAP_CONTENT,WRAP_CONTENT);
             if(!queue) {
                 CheckBox check=new CheckBox(this);
                 check.setChecked(library.selected.contains(p.id()));
                 check.setEnabled(!p.state().equals("active"));
                 check.setContentDescription(s("Select record #","选择记录 #")+p.id());
                 check.setOnClickListener(v->library.toggle(p));
-                side.addView(check,dp(48),dp(48));
+                card.addView(check,dp(48),dp(48));
+                recordChecks.put(p.id(),check);
                 card.setOnLongClickListener(v->{library.toggle(p);return true;});
             }
-            card.addView(side);
+            else card.addView(text("›",24,GREEN,true));
             card.setOnClickListener(v->{
                 if(!library.selected.isEmpty())library.toggle(p);
                 else {detail=p.id();draw(false);}
             });
-            block(card,10);
+            if(tab==0 && shown>1)divider(0);
+            block(card,tab==0?2:8);
         }
         if(shown==0) {
             TextView empty=text(queue?s("No pending photos in this project.","此项目没有待处理的照片。"):s("Take a photo or select several from your gallery. Tap a record to add plot and cultivar notes.","拍照或从相册选择照片。点击记录可添加地块和品种备注。"),15,GRAY,false);
@@ -484,7 +554,7 @@ public class MainActivity extends Activity {
         if(p.done())block(text(analysisTime(p),13,GREEN,false),5);
         block(button(s("Manage record","管理记录"),GREEN,MINT,()->library.actions(p)),8);
         block(text(p.options().summary(),14,GRAY,false),4);
-        if(p.done())block(button(s("Open in Review  ›","查看结果  ›"),WHITE,DEEP,()->{
+        if(p.done())block(button(s("Open in Review  ›","查看结果  ›"),WHITE,GREEN,()->{
             library.session=p.session();library.all=false;library.kind=null;
             prefs.edit().putLong("session."+project,p.session()).apply();tab=2;review.open(p,Review.IMAGE);
         }),10);
@@ -495,7 +565,7 @@ public class MainActivity extends Activity {
             block(text(s("Instance limit reached. Some targets may be missing.","已达到实例数量上限，部分目标可能遗漏。"),14,RED,true),8);
         if(p.done()) {
             if(!p.options().group().equals("wheat spikelet"))
-                block(button(s("Count spikelets","小穗计数"),INK,GOLD,()->rerun(p,Parameters.defaults(Gateway.SPROUT).target("wheat spikelet"))),12);
+                block(button(s("Count spikelets","小穗计数"),INK,BRAND,()->rerun(p,Parameters.defaults(Gateway.SPROUT).target("wheat spikelet"))),12);
             block(button(s("Run again with another model or settings","更换模型或参数重新分析"),WHITE,GREEN,()->choose(p)),10);
         }
         if(!p.error().isEmpty())block(text(p.error(),14,p.state().equals("active")?GREEN:RED,false),8);
@@ -522,7 +592,7 @@ public class MainActivity extends Activity {
             }),10);
 
             if(shown==Profile.Pass.TERMINAL || shown==Profile.Pass.HEADS)
-                block(text(s("Exploratory layer. Excluded from spikelet statistics.","探索性图层，不纳入小穗统计。"),13,RED,true),8);
+                block(text(s("Exploratory layer. Excluded from spikelet statistics.","探索性图层，不纳入小穗统计。"),14,RED,true),8);
         }
         FrameLayout frame=new FrameLayout(this);
         frame.setBackgroundColor(DEEP);
@@ -572,7 +642,7 @@ public class MainActivity extends Activity {
                         if(dense && layer==2)overlay.score=false;
                         if(dense && layer==1)overlay.box=false;
                         check.setChecked(check.isEnabled() && (!dense || layer==0));
-                        check.setText(names[i]);
+                        check.setText(names[i]);check.setMinHeight(dp(48));
                         check.setOnCheckedChangeListener((v,on)->{
                             if(layer==0)overlay.mask=on;
                             if(layer==1)overlay.box=on;
@@ -586,8 +656,8 @@ public class MainActivity extends Activity {
                         for(int i=0;i<legend.size();i++)key.addView(text("●  "+legend.get(i),14,Overlay.color(data.heads.get(i),palette),true));
                         extra.addView(key);
                     }
-                    extra.addView(text(data.heads.isEmpty()?s("No matches. Try a different model or target.","未检测到目标，请尝试其他模型或目标。"):overlay.onHit==null?s("Pinch to zoom. Drag to inspect details.","双指缩放，拖动查看细节。"):s("Tap a target for details. Pinch to zoom.","点击目标查看详情，双指缩放。"),13,GRAY,false));
-                    if(!data.warnings.isEmpty())extra.addView(text(data.warnings,13,RED,false));
+                    extra.addView(text(data.heads.isEmpty()?s("No matches. Try a different model or target.","未检测到目标，请尝试其他模型或目标。"):overlay.onHit==null?s("Pinch to zoom. Drag to inspect details.","双指缩放，拖动查看细节。"):s("Tap a target for details. Pinch to zoom.","点击目标查看详情，双指缩放。"),14,GRAY,false));
+                    if(!data.warnings.isEmpty())extra.addView(text(data.warnings,14,RED,false));
                 });
             } catch(Exception e) { runOnUiThread(()->{
                 if(pass==generation)extra.addView(text(s("Saved image or layer unavailable on this device.","无法读取已保存的图像或图层。"),14,RED,true));
@@ -607,16 +677,9 @@ public class MainActivity extends Activity {
         List<Long> ids=new ArrayList<>(map.keySet());
         List<String> names=new ArrayList<>();
         for(String name:map.values())names.add(displayName(name));
-        if(tab!=2) {
-            names.add(s("+ New project","＋ 新建项目"));
-            names.add(s("Rename current project","重命名当前项目"));
-            names.add(s("Delete current project","删除当前项目"));
-        }
+        if(tab!=2)names.add(s("+ New project","＋ 新建项目"));
         new AlertDialog.Builder(this).setTitle(s("Projects","项目")).setItems(names.toArray(new String[0]),(d,i)->{
-            if(i<ids.size())switchTo(ids.get(i));
-            else if(i==ids.size())newProject();
-            else if(i==ids.size()+1)editProject(false);
-            else library.deleteProject();
+            if(i<ids.size())switchTo(ids.get(i));else newProject();
         }).show();
     }
     void newProject(){editProject(true);}
@@ -698,12 +761,12 @@ public class MainActivity extends Activity {
             sizes.setAdapter(adapter);
             sizes.setSelection(adapter.getPosition(initial.size));
             fields.addView(sizes,MATCH_PARENT,dp(48));
-            fields.addView(text(repeat==null?s("To add example boxes or points, open a record and choose Run again.","如需添加示例框或点，请打开记录并选择重新分析。"):s("Use pixels in this ","请输入这张 ")+repeat.w()+" × "+repeat.h()+s(" image. Label 1 includes an example and 0 excludes it. Leave blank for text only."," 图像上的像素坐标。标签 1 表示包含，0 表示排除，留空则只用文本。"),13,GRAY,false));
+            fields.addView(text(repeat==null?s("To add example boxes or points, open a record and choose Run again.","如需添加示例框或点，请打开记录并选择重新分析。"):s("Use pixels in this ","请输入这张 ")+repeat.w()+" × "+repeat.h()+s(" image. Label 1 includes an example and 0 excludes it. Leave blank for text only."," 图像上的像素坐标。标签 1 表示包含，0 表示排除，留空则只用文本。"),14,GRAY,false));
         }
         EditText boxes=sam && repeat!=null?field(fields,s("Boxes  ·  [[x,y,width,height,label]]","边框  ·  [[x,y,宽,高,标签]]"),"",InputType.TYPE_CLASS_TEXT):null;
         EditText points=sam && repeat!=null?field(fields,s("Points  ·  [[x,y,label]]","点  ·  [[x,y,标签]]"),"",InputType.TYPE_CLASS_TEXT):null;
         EditText limit=wevis?field(fields,s("Maximum instances  ·  1 to 100","最多实例数  ·  1 到 100"),""+initial.limit,InputType.TYPE_CLASS_NUMBER):null;
-        if(!sam)fields.addView(text(wevis?s("Higher limits can take longer. This model returns no scores.","上限越大耗时可能越长。此模型不返回分数。"):s("Use one target. SPROUT 2 returns up to 31 instances per photo.","请填写单个目标。SPROUT 2 每张照片最多返回 31 个实例。"),13,GRAY,false));
+        if(!sam)fields.addView(text(wevis?s("Higher limits can take longer. This model returns no scores.","上限越大耗时可能越长。此模型不返回分数。"):s("Use one target. SPROUT 2 returns up to 31 instances per photo.","请填写单个目标。SPROUT 2 每张照片最多返回 31 个实例。"),14,GRAY,false));
         TextView error=text("",14,RED,true);
         panel.addView(error);
         ScrollView wrap=new ScrollView(this);
@@ -713,8 +776,8 @@ public class MainActivity extends Activity {
             .setPositiveButton(repeat==null?s("Save","保存"):s("Run","运行"),null).show();
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
             prompt.setText(standard.prompt);
-            if(sam) {threshold.setText(Double.toString(standard.threshold));sizes.setSelection(Arrays.binarySearch(Parameters.SIZES,standard.size));}
-            if(wevis)limit.setText(Integer.toString(standard.limit));
+            if(sam) {String defaultThreshold=Double.toString(standard.threshold);threshold.setText(defaultThreshold);sizes.setSelection(Arrays.binarySearch(Parameters.SIZES,standard.size));}
+            if(wevis){String defaultLimit=Integer.toString(standard.limit);limit.setText(defaultLimit);}
             if(boxes!=null) {boxes.setText("");points.setText("");}
             error.setText("");
         });
@@ -762,7 +825,7 @@ public class MainActivity extends Activity {
         Switch auto=new Switch(this);
         auto.setText(s("Auto-upload","自动上传"));auto.setTextSize(17);auto.setTextColor(INK);
         auto.setTypeface(Typeface.DEFAULT_BOLD);auto.setMinHeight(dp(48));auto.setChecked(automatic());panel.addView(auto);
-        TextView hint=text("",13,GRAY,false);panel.addView(hint);
+        TextView hint=text("",14,GRAY,false);panel.addView(hint);
         Runnable explain=()->hint.setText(auto.isChecked()?
             s("Upload queued and new photos from all projects when connected.","联网后自动上传所有项目的待处理记录和新照片。"):
             s("Keep photos on this phone. Use Queue to upload once. A request already in progress can finish.","照片保留在手机上，可在队列中单次上传。已发出的请求会继续完成。"));
@@ -781,15 +844,15 @@ public class MainActivity extends Activity {
         CheckBox dense=preference(panel,s("Show boxes and scores on dense images","密集图像也显示边框和分数"),"denseLabels",false);
         gap(panel,8);panel.addView(text(s("Uploads","上传"),14,GREEN,true));
         panel.addView(text(s("Team key  /  ","团队密钥  /  ")+(prefs.contains("secret")?s("Configured","已配置"):s("Not set","未设置")),14,INK,true));
-        if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),13,RED,false));
+        if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),14,RED,false));
         EditText key=new EditText(this);
         key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setSingleLine();key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         key.setHint(prefs.contains("secret")?s("Leave blank to keep current key","留空保留现有密钥"):s("Enter X-API-Key","输入 X-API-Key"));
         panel.addView(key);
-        panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),13,GRAY,false));
-        if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),13,GRAY,false));
-        gap(panel,12);panel.addView(text("WheatField  1.5.0",13,GRAY,false));
+        panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
+        if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
+        gap(panel,12);panel.addView(text("WheatField  1.6.0",14,GRAY,false));
         ScrollView wrap=new ScrollView(this);wrap.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(s("Settings","设置")).setView(wrap)
             .setNegativeButton(s("Cancel","取消"),null)
@@ -815,7 +878,11 @@ public class MainActivity extends Activity {
                 if(focus.isChecked()!=prefs.getBoolean("focus",true))review.focusMasks=focus.isChecked();
                 edit.apply();language();dialog.dismiss();
                 if(tab!=2 && start)Upload.schedule(this);
-                if(start && paused())toast(s("Open Queue and tap Resume all.","打开队列，点击全部恢复。"));
+                if(start && paused())new AlertDialog.Builder(this)
+                    .setTitle(s("Queue paused","队列已暂停"))
+                    .setMessage(s("Open Queue to resume uploads across projects.","请前往队列恢复所有项目的上传。"))
+                    .setNegativeButton(s("Later","稍后"),null)
+                    .setPositiveButton(s("Open Queue","打开队列"),(d,w)->goQueue()).show();
                 draw(true);
             }catch(Exception e){toast(s("Could not store the key securely.","无法安全保存密钥。"));}
         });

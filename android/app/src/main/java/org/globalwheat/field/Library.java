@@ -19,14 +19,14 @@ final class Library {
     Library(MainActivity a){this.a=a;}
     String s(String en,String zh){return a.s(en,zh);}
     void restore() {
-        selected.clear();
+        selected.clear();previousProject=previousSession=0;
         Map<Long,String> sessions=a.db.sessions(a.project);
         session=a.prefs.getLong("session."+a.project,0);
         if(!sessions.containsKey(session))session=sessions.keySet().iterator().next();
         kind=null;all=false;collapsed=false;
     }
     void choose(long id) {
-        selected.clear();all=id==0;collapsed=false;
+        previousProject=previousSession=0;selected.clear();all=id==0;collapsed=false;
         if(!all) {
             session=id;
             a.prefs.edit().putLong("session."+a.project,id).apply();
@@ -43,14 +43,41 @@ final class Library {
         new AlertDialog.Builder(a).setTitle(s("Collection session","采集批次"))
             .setItems(names.toArray(new String[0]),(d,i)->{if(i<ids.size())choose(ids.get(i));else edit(0);}).show();
     }
+    long previousProject,previousSession;
+    View location(String label,String value,Runnable open) {
+        LinearLayout l=a.column();l.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        l.setMinimumHeight(a.dp(54));a.feedback(l,8);
+        l.addView(a.text(label,12,GRAY,true));
+        TextView pick=a.text(value+"  ▾",16,INK,true);
+        pick.setMaxLines(2);pick.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        l.addView(pick);l.setOnClickListener(v->open.run());
+        l.setContentDescription(label+", "+value);
+        return l;
+    }
     void bar() {
         LinearLayout row=a.row();
-        String scope=a.tab==2 && all?s("All sessions","所有批次"):title();
-        TextView pick=a.button(scope+"  ▾",GREEN,MINT,this::picker);
-        pick.setMaxLines(2);pick.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        a.flex(row,pick);
-        if(a.tab==0){a.gap(row,8);row.addView(a.button(s("+ Session","＋ 新批次"),GREEN,WHITE,()->edit(0)));}
-        a.block(row,5);
+        a.flex(row,location(s("PROJECT","项目"),a.title(),a::projects));
+        a.gap(row,8);
+        if(a.tab==0 || a.tab==2) {
+            String scope=a.tab==2 && all?s("All sessions","所有批次"):title();
+            a.flex(row,location(s("SESSION","采集批次"),scope,this::picker));
+            if(a.tab==0){a.gap(row,8);row.addView(a.button(s("+ Session","＋ 新批次"),GREEN,MINT,()->edit(0)));}
+        }else if(a.tab==3) {
+            row.addView(a.button(s("Project actions","项目操作"),GREEN,MINT,this::projectActions));
+        }else row.addView(a.text(s("All sessions","所有批次"),14,GRAY,false));
+        a.block(row,6);a.divider(6);
+    }
+    void projectActions(){
+        String[] actions={s("+ New project","＋ 新建项目"),s("Rename project","重命名项目"),
+                s("Export project","导出项目"),s("Delete project","删除项目")};
+        new AlertDialog.Builder(a).setTitle(a.title()).setItems(actions,(d,i)->{
+            switch(i){
+                case 0 -> a.newProject();
+                case 1 -> a.editProject(false);
+                case 2 -> a.export();
+                case 3 -> deleteProject();
+            }
+        }).setNegativeButton(s("Cancel","取消"),null).show();
     }
     void edit(long id) {
         Map<Long,String> names=a.db.sessions(a.project);
@@ -73,16 +100,19 @@ final class Library {
     void tree() {
         if(kind!=null) {
             a.block(a.button("‹  "+title()+"   /   "+label(kind),GREEN,MINT,()->{selected.clear();kind=null;a.draw(false);}),8);
+            if(previousSession!=0 && a.db.sessions(previousProject).containsKey(previousSession)){
+                a.block(a.button(s("Return to previous session","返回原采集批次")+"  ›",GREEN,WHITE,()->{
+                    long from=previousProject,batch=previousSession;
+                    a.prefs.edit().putLong("session."+from,batch).apply();
+                    a.switchTo(from);
+                }),8);
+            }
             List<Photo> scope=new ArrayList<>();
             for(Photo p:a.photos)if(p.session()==session && (kind.isEmpty() || kind.equals(p.kind())))scope.add(p);
-            a.block(a.text(scope.size()+s(" records  ·  Check rows to move or delete"," 条记录  ·  勾选后移动或删除"),13,GRAY,false),10);
+            a.block(a.text(scope.size()+s(" records  ·  Check rows to move or delete"," 条记录  ·  勾选后移动或删除"),14,GRAY,false),10);
             a.records(false,scope);
             return;
         }
-        LinearLayout projects=a.row();
-        a.flex(projects,a.button(s("+ Project","＋ 新建项目"),GREEN,MINT,()->a.newProject()));
-        a.gap(projects,8);a.flex(projects,a.button(s("Delete project","删除项目"),RED,WHITE,this::deleteProject));
-        a.block(projects,6);
         LinearLayout top=a.row();
         a.flex(top,a.text(s("Sessions","采集批次"),20,INK,true));
         top.addView(a.button(s("+ Session","＋ 新批次"),WHITE,GREEN,()->edit(0)));a.block(top,12);
@@ -102,7 +132,7 @@ final class Library {
             TextView title=a.text((open?"▾   ":"›   ")+entry.getValue(),17,open?GREEN:INK,true);
             title.setMinHeight(a.dp(48));a.flex(head,title);
             head.addView(a.text(""+counts.getOrDefault("",0),15,GRAY,true));
-            head.setOnClickListener(v->{if(!open)choose(id);else {collapsed=true;a.draw(true);}});
+            a.feedback(head,10);head.setOnClickListener(v->{if(!open)choose(id);else {collapsed=true;a.draw(true);}});
             if(open)head.addView(a.button(s("Edit","编辑"),GREEN,WHITE,()->{
                 List<String> actions=new ArrayList<>();actions.add(s("Rename session","重命名批次"));
                 if(counts.isEmpty() && names.size()>1)actions.add(s("Delete empty session","删除空批次"));
@@ -121,7 +151,7 @@ final class Library {
                     LinearLayout line=a.row();a.pad(line,18,0);a.round(line,PAPER,10);
                     TextView type=a.text(label(result.getKey()),15,INK,false);type.setMinHeight(a.dp(48));a.flex(line,type);
                     line.addView(a.text(result.getValue()+"   ›",15,GREEN,true));
-                    line.setOnClickListener(v->{kind=result.getKey();a.limit=30;a.draw(false);});
+                    a.feedback(line,10);line.setOnClickListener(v->{kind=result.getKey();a.limit=30;a.draw(false);});
                     a.gap(panel,5);panel.addView(line);
                 }
                 LinearLayout links=a.row();
@@ -152,9 +182,9 @@ final class Library {
     void toggle(Photo p) {
         if(p.state().equals("active")){busy();return;}
         if(!selected.remove(p.id()))selected.add(p.id());
-        a.draw(true);
+        a.updateSelection();
     }
-    void clearSelection(){selected.clear();a.draw(true);}
+    void clearSelection(){selected.clear();a.updateSelection();}
     TextView action(String label,int color,int fill,Runnable run) {
         TextView t=a.button(label,color,fill,run);a.pad(t,4,5);return t;
     }
@@ -165,11 +195,13 @@ final class Library {
         }
         LinearLayout bar=a.column();bar.setBackgroundColor(WHITE);a.pad(bar,12,4);
         LinearLayout top=a.row();
-        a.flex(top,a.text(items.size()+s(" selected"," 条已选"),15,INK,true));
+        TextView count=a.text(items.size()+s(" selected"," 条已选"),15,INK,true);
+        count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        a.flex(top,count);
         boolean all=items.size()==selectable.size();
         top.addView(action(all?s("Clear","清空"):s("All ","全选 ")+selectable.size(),GREEN,WHITE,()->{
             if(all)selected.clear();else for(Photo p:selectable)selected.add(p.id());
-            a.draw(true);
+            a.updateSelection();
         }));
         a.gap(top,10);top.addView(action(s("Cancel","取消"),GRAY,WHITE,this::clearSelection));
         bar.addView(top);
@@ -240,7 +272,7 @@ final class Library {
             }
         });
         if(ids.size()==1 && a.db.sessions(a.project).size()==1)project.setSelection(ids.size());
-        panel.addView(a.text(s("New captures will also use this destination.","新照片也将采集到该位置。"),13,GRAY,false));
+        panel.addView(a.text(s("New captures will also use this destination.","新照片也将采集到该位置。"),14,GRAY,false));
         ScrollView scroll=new ScrollView(a);scroll.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(a).setTitle(s("Move records","移动记录")+" · "+chosen.size())
             .setView(scroll).setNegativeButton(s("Cancel","取消"),null).setPositiveButton(s("Move","移动"),null).show();
@@ -262,8 +294,9 @@ final class Library {
                 if(!a.db.move(chosen,target,batch)){dialog.dismiss();busy();return;}
             }
             dialog.dismiss();selected.clear();a.detail=0;a.review.clear();
+            long from=a.project,old=chosen.get(0).session();
             a.project=target;a.prefs.edit().putLong("project",target).putLong("session."+target,batch).apply();
-            restore();a.tab=3;kind="";a.limit=30;a.draw(false);
+            restore();previousProject=from;previousSession=old;a.tab=3;kind="";a.limit=30;a.draw(false);
             a.toast(s("Moved to ","已移至 ")+a.title()+" / "+title());
         });
     }

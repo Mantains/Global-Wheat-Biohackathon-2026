@@ -22,9 +22,9 @@ final class DetectionList {
     DetectionList(MainActivity a,Photo p) {
         this.a=a;photo=p;full=p.full();generation=a.generation;
         LinearLayout tools=a.row();
-        a.flex(tools,a.text(a.s("Tap a row for details","点击条目查看详情"),13,GRAY,false));
+        a.flex(tools,a.text(a.s("Tap a row for details","点击条目查看详情"),14,GRAY,false));
         focus=new CheckBox(a);
-        focus.setText(a.s(a.getString(R.string.focus_mask),"突出掩膜"));focus.setTextColor(GREEN);focus.setTextSize(13);
+        focus.setText(a.s(a.getString(R.string.focus_mask),"突出掩膜"));focus.setTextColor(GREEN);focus.setTextSize(14);focus.setMinHeight(a.dp(48));
         focus.setChecked(a.review.focusMasks);focus.setEnabled(false);
         focus.setOnCheckedChangeListener((v,on)->{
             a.review.focusMasks=on;
@@ -76,16 +76,16 @@ final class DetectionList {
                 for(Preview row:rows)card(source,row);
                 focus.setEnabled(source!=null && rows.stream().anyMatch(r->r.mask()!=null));
                 if(!full && photo.options().group().equals(Review.SPIKE))
-                    panel.addView(a.text(a.s("No saved trait labels for this count. Full profile is available in Capture.","此计数没有性状标签，可在采集页使用综合分析。"),13,GRAY,false));
+                    panel.addView(a.text(a.s("No saved trait labels for this count. Full profile is available in Capture.","此计数没有性状标签，可在采集页使用综合分析。"),14,GRAY,false));
             });
         }catch(Exception e){a.review.unavailable(panel,generation);}
     }
     private void tag(LinearLayout info,String field,String value,int ink,int fill) {
         LinearLayout line=a.row();
-        TextView key=a.text(field,12,GRAY,false);
+        TextView key=a.text(field,14,GRAY,false);
         line.addView(key,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f));
-        TextView label=a.text(value,12,ink,true);
-        label.setMaxWidth(a.dp(116));
+        TextView label=a.text(value,14,ink,true);
+        label.setMaxWidth(a.dp(112));
         a.pad(label,6,2);a.round(label,fill,6);
         line.addView(label);
         info.addView(line);a.gap(info,3);
@@ -108,25 +108,28 @@ final class DetectionList {
         JSONObject item=row.item();
         int idx=item.optInt("idx");
         String title=a.review.name(photo)+" #"+idx;
-        LinearLayout card=a.row();a.pad(card,10,10);a.round(card,WHITE,17);
+        LinearLayout card=a.row();a.pad(card,10,10);a.round(card,WHITE,12);a.feedback(card,12);
         CropData.Bounds b=row.box();
-        int width=Math.max(80,Math.min(116,(int)(a.getResources().getConfiguration().screenWidthDp*.27f)));
+        int width=Math.max(80,Math.min(116,(int)(a.getResources().getConfiguration().screenWidthDp*.24f)));
         View preview;
         if(source!=null && b!=null && source.getWidth()==photo.w() && source.getHeight()==photo.h()) {
             CropView crop=new CropView(a,source,new Rect(b.left(),b.top(),b.right(),b.bottom()),row.mask(),focus.isChecked());
             crops.add(crop);preview=crop;
             preview.setContentDescription(title+" crop");
         } else {
-            TextView missing=a.text(a.s("No preview","无预览"),12,GRAY,false);missing.setGravity(Gravity.CENTER);preview=missing;
+            TextView missing=a.text(a.s("No preview","无预览"),14,GRAY,false);missing.setGravity(Gravity.CENTER);preview=missing;
         }
-        a.round(preview,0xffedf0e9,10);
+        a.round(preview,PAPER,10);
         card.addView(preview,a.dp(width),a.dp(full?170:105));a.gap(card,12);
         LinearLayout info=a.column();
         LinearLayout nameRow=a.row();
         a.flex(nameRow,a.text(title,16,INK,true));nameRow.addView(a.text("›",22,GREEN,true));info.addView(nameRow);
-        info.addView(a.text(a.review.measure(item),12,GRAY,false));a.gap(info,7);
+        info.addView(a.text(a.review.measure(item),14,GRAY,false));a.gap(info,7);
         if(full) {
             for(Profile.Pass pass:Profile.TRAITS)trait(info,item,pass);
+            a.gap(info,5);
+            View rule=new View(a);rule.setBackgroundColor(LINE);
+            info.addView(rule,ViewGroup.LayoutParams.MATCH_PARENT,a.dp(1));a.gap(info,6);
             tag(info,a.s("Tip overlap¹","顶端重叠率¹"),row.tip().equals("Unavailable")?a.s("Unavailable","不可用"):row.tip(),GRAY,PAPER);
         }
         if(row.raw()!=null) {
