@@ -38,7 +38,38 @@ public class LibraryChecks extends Instrumentation {
             check(db.move(db.photos(1),project,other) && db.photos(1).isEmpty());
             check(!db.removeEmpty(1,second));
             check(db.find(1).heads()==8 && db.find(1).done());
-            check(db.delete(db.photos(project)) && db.photos(project).isEmpty());
+            List<Store.Photo> snapshot=db.photos(project);
+            Map<Long,String> sessions=db.sessions(project);
+            check(db.claim(1,new long[]{2})==null);
+            check(db.claim(project,new long[]{3}).id()==3);
+            check(db.deleteProject(project,db.photos(project),sessions)==0);
+            check(db.moveToNewProject(db.photos(project),"Blocked")==0 && db.projects().size()==2);
+            db.state(3,"waiting","",0);
+            db.note(3,"Changed during confirmation");
+            check(db.deleteProject(project,snapshot,sessions)==0);
+            long destination=db.moveToNewProject(Collections.singletonList(db.find(3)),"New trial");
+            check(destination>0 && db.find(3).project()==destination);
+            check(db.claim(project,new long[]{3})==null);
+            check(db.deleteProject(project,db.photos(project),sessions)>0);
+            check(db.find(1)==null && db.find(2)==null && db.find(3)!=null);
+            check(db.sessions(project).isEmpty() && !db.projects().containsKey(project));
+            check(db.delete(db.photos(destination)) && db.photos(destination).isEmpty());
+            check(db.deleteProject(destination,db.photos(destination),db.sessions(destination))==1);
+            long replacement=db.deleteProject(1,db.photos(1),db.sessions(1));
+            check(replacement!=1 && db.projects().size()==1 && db.sessions(replacement).size()==1);
+        }
+        String scratch="test-"+UUID.randomUUID();
+        try {
+            android.content.SharedPreferences prefs=c.getSharedPreferences(scratch,Context.MODE_PRIVATE);
+            check(!Upload.allowed(prefs,true));
+            prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",false).apply();
+            check(!Upload.allowed(prefs,false) && Upload.allowed(prefs,true));
+            prefs.edit().putBoolean("paused",true).apply();
+            check(!Upload.allowed(prefs,true) && !Upload.allowed(prefs,false));
+            prefs.edit().putBoolean("paused",false).putBoolean("autoUpload",true).apply();
+            check(Upload.allowed(prefs,false));
+        }finally{
+            c.deleteSharedPreferences(scratch);
         }
     }
 }

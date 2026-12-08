@@ -58,6 +58,16 @@ final class Store extends SQLiteOpenHelper {
         return getWritableDatabase().delete("sessions","id=? AND project=? AND NOT EXISTS (SELECT 1 FROM photos WHERE session=?) AND (SELECT count(*) FROM sessions WHERE project=?)>1",
                 new String[]{""+id,""+project,""+id,""+project})==1;
     }
+    synchronized long moveToNewProject(List<Photo> items,String name) {
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long id=project(0,name);
+            if(!move(items,id,sessions(id).keySet().iterator().next()))return 0;
+            db.setTransactionSuccessful();
+            return id;
+        }finally{db.endTransaction();}
+    }
     synchronized boolean move(List<Photo> items,long project,long session) {
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
@@ -101,13 +111,28 @@ final class Store extends SQLiteOpenHelper {
         getWritableDatabase().update("projects",v,"id=?",args(id));
         return id;
     }
+    // Refuse to delete a different set of photos than the one the user confirmed.
+    synchronized long deleteProject(long id,List<Photo> confirmed,Map<Long,String> batches) {
+        SQLiteDatabase db=getWritableDatabase();
+        long next;
+        db.beginTransaction();
+        try {
+            Map<Long,String> all=projects();
+            if(!all.containsKey(id) || !sessions(id).equals(batches) || !photos(id).equals(confirmed)
+                    || confirmed.stream().anyMatch(p->p.state().equals("active")))return 0;
+            all.remove(id);
+            next=all.isEmpty()?project(0,"First project"):all.keySet().iterator().next();
+            db.delete("photos","project=?",args(id));
+            db.delete("sessions","project=?",args(id));
+            if(db.delete("projects","id=?",args(id))!=1)return 0;
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+        removeFiles(confirmed);
+        return next;
+    }
     static String[] args(long id) { return new String[]{Long.toString(id)}; }
     List<Photo> photos(long project) {
         return query("project=? ORDER BY id DESC",project);
-    }
-    Photo next() {
-        List<Photo> list = query("state IN ('waiting','active') AND id>? ORDER BY id LIMIT 1",0);
-        return list.isEmpty() ? null : list.get(0);
     }
     Photo find(long id) {
         List<Photo> list = query("id=?",id);
@@ -137,15 +162,28 @@ final class Store extends SQLiteOpenHelper {
                     new String[]{""+p.id(),""+p.session()})!=1)return false;
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
-        for(Photo p:items) {
-            p.file.delete();
-            Profile.remove(p.result());
-        }
+        removeFiles(items);
         return true;
     }
-    synchronized Photo claim() {
-        Photo p = next();
-        if (p != null) state(p.id,"active","",0);
+    private void removeFiles(List<Photo> items) {
+        for(Photo p:items) {
+            p.file().delete();
+            Profile.remove(p.result());
+        }
+    }
+    synchronized Photo claim(long project,long[] ids) {
+        // IDs are primitive longs from a single manual upload request, never text input.
+        String scope="id>?";
+        if(ids!=null) {
+            if(ids.length==0)return null;
+            StringJoiner values=new StringJoiner(",");
+            for(long id:ids)values.add(Long.toString(id));
+            scope="project=? AND id IN ("+values+")";
+        }
+        List<Photo> list=query("state IN ('waiting','active') AND "+scope+" ORDER BY id LIMIT 1",ids==null?0:project);
+        if(list.isEmpty())return null;
+        Photo p=list.get(0);
+        state(p.id(),"active","",0);
         return p;
     }
     synchronized long rerun(Photo source, Parameters options) throws IOException {

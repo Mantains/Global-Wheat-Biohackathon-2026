@@ -1,6 +1,6 @@
 # WheatField for Android
 
-WheatField 1.4 captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). See the version 1.1 [five-page model and parameter guide](WheatField-Model-Guide.docx) for the 15 gateway IDs and their outputs.
+WheatField 1.5 captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). See the version 1.1 [five-page model and parameter guide](WheatField-Model-Guide.docx) for the 15 gateway IDs and their outputs.
 
 ## Field workflow
 
@@ -15,17 +15,23 @@ WheatField 1.4 captures field photographs, queues offline work and sends normali
 
 A **Session** groups photos from one collection visit. Select a project on Capture, then use **+ Session** to start a visit. The app remembers the active session for each project. On upgrade, earlier records stay in their original project under **Session 1**, which you can rename. Repeat analyses inherit their source session. Capture lists the active session. Queue covers every session in the project. Review lets you switch between individual sessions and **All sessions**.
 
-Open **Library** and select a project, expand a session, then choose **All records**, **Wheat heads**, **Spikelets**, **Full profile** or a custom target. The counts here are records, including pending work. Tap **Edit** beside a session to rename it or remove an empty session if the project has another one. **Manage** on Capture takes you straight to the current session’s records.
+Open **Library** and select a project, expand a session, then choose **All records**, **Wheat heads**, **Spikelets**, **Full profile** or a custom target. The counts here are records, including pending work. Tap **Edit** beside a session to rename it or remove an empty session if the project has another one.
 
-Use **•••** on a record to edit notes, move it or delete it. For multiple records, choose **Select records**, check the desired entries and tap **Next**. A move keeps the photo, parameters and results together and can cross projects. Deletion requires confirmation and permanently removes the selected app copies and results. Gallery originals and independent repeat runs remain intact. Records under analysis cannot be moved or deleted.
+Check a record directly in **Capture** or **Library**, or long-press its row. Tap more rows to extend the selection. **All** includes all eligible records in the current list, including unloaded pages. Back or **Cancel** clears the selection. Tap an unselected row outside selection mode to see details and edit notes.
+
+**Move** chooses a destination project and session in one panel. You can also create a project here. The destination becomes the active session for subsequent captures. Photos, parameters, notes and results move together without reanalysis. **Delete** permanently removes selected app copies and results after confirmation. Gallery originals and independent repeat runs remain intact. Records under analysis cannot be moved or deleted.
+
+**Delete project** in Library or **Delete current project** in the project picker removes the entire project including its queued records. Check the name and totals in the confirmation dialog. Deletion is blocked during analysis or if the record list changes. If you delete the last project the app creates a new empty one.
 
 The check mark indicates a completed analysis, including a count of zero. New analyses show their completion time. **Result saved** on older records uses the result file timestamp when available. The project ZIP includes session ID, session name and completion time in UTC in records.csv. Missing completion times stay blank.
 
-**Settings** is available from every screen. English is the default. Choose Simplified Chinese or follow the system language (Chinese for zh locales, English otherwise). Project names, notes, API prompts and raw results retain their original text. You can also change the record order, mask highlighting, dense overlay labels and global upload pause. Changing display settings never queues analysis. A key changed from Review requires a manual resume in Queue.
+**Settings** is available from every screen. English is the default. Choose Simplified Chinese or follow the system language (Chinese for zh locales, English otherwise). Project names, notes, API prompts and raw results retain their original text. You can also change the record order, mask highlighting and dense overlay labels. Changing display settings never queues analysis.
+
+**Auto-upload** in Settings controls automatic uploads across all projects. Turn it off and save to keep new photos local. An in-flight request may finish. In **Queue**, **Upload once** schedules only the current project’s pending records at the time of the tap. It leaves Auto-upload off. **Pause all** temporarily blocks both modes. Resume does not switch on automatic uploads. Enabling Auto-upload or changing the key in Review requires a manual resume in Queue.
 
 ## Full profile for one ear per image
 
-On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and analyze the same stored JPEG. In **Capture**, use **Batch profile** to queue multiple records. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
+On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and analyze the same stored JPEG. In **Capture** or **Library**, check records and choose **Profile** to queue the eligible subset. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
 
 Each photo makes eight sequential requests to the team gateway. The queue saves each successful JSON response before the next request. Retry resumes at the first missing pass. Pausing takes effect between requests. A completed profile needs all eight responses, including valid empty responses. The raw layers can be viewed offline.
 
@@ -45,7 +51,7 @@ Each photo makes eight sequential requests to the team gateway. The queue saves 
 Review reads the on-device database, JPEGs and result files. Navigation does not submit images, schedule work, change records or fetch missing layers. Existing jobs in the separate queue may continue. To run new analyses use Capture. Manage retries and pause uploads in Queue.
 
 1. Choose a project and tap **Wheat heads** or **Spikelets**. A dash means no dedicated count runs. Zero means an analysis completed without detections. In a project with only full profiles, the head card links to saved experimental masks separately from dedicated counts.
-2. **Photos** lists records. Tap the thumbnail for the image or the number on the right to go straight to the individual detections. **Counts** shows the distribution and a row per image. **Traits** uses only saved full profiles. **Filter photos** limits the active target to a subset.
+2. **Photos** lists records. Tap the thumbnail for the image or the number on the right to go straight to the individual detections. **Counts** shows the distribution and a row per image. **Traits** uses only saved full profiles. Check rows in **Photos** to filter the charts. **Clear filter** restores the full set.
 3. On a photo, switch between **Image**, **Heads** or **Spikelets**, and **Traits** when available. Choose **Layer** for stored profile masks. Dense overlays start with boxes and score labels hidden. Toggle them independently.
 4. Tap a detection in the image or list to open its location and measurements. **Previous** and **Next** move between detections. The heading uses the original detection ID, while the position counter shows the browsing order. Back returns to the previous level and preserves the list position.
 
@@ -55,7 +61,7 @@ For each of four traits the app intersects an instance mask with every class mas
 
 ### Compare profiles
 
-**Review → Spikelets → Traits** starts with all completed profiles for this target. Tap **Filter photos** to include any subset. The charts pool spikelets across selected records, including unassigned observations in the denominator. Photo counts include completed profiles with zero detections. Repeat analyses contribute separately. Area uses pixels of the stored JPEG, so compare sizes only with consistent framing and resolution. A 31-instance result can be truncated.
+**Review → Spikelets → Traits** starts with all completed profiles for this target. Check rows in **Photos** to include any subset. The charts pool spikelets across selected records, including unassigned observations in the denominator. Photo counts include completed profiles with zero detections. Repeat analyses contribute separately. Area uses pixels of the stored JPEG, so compare sizes only with consistent framing and resolution. A 31-instance result can be truncated.
 
 The project ZIP adds **spikelets.csv** with one row per instance, box dimensions, area, width/height ratio, score, trait labels and individual coverage fractions. Join to records.csv on photo_id = id. **profiles/{id}/** contains raw JSON for each pass, including compressed masks and boxes, and a summary.json with prompts and local results. Incomplete runs export available passes without adding observations to the review distributions. The ZIP always exports the project, even when Review is filtered.
 

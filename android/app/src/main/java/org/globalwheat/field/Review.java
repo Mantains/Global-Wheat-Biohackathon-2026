@@ -144,7 +144,8 @@ final class Review {
         int sum=0;for(Photo p:subset)sum+=p.heads();
         String scope=selected.isEmpty()?a.s("All ","全部 ")+all.size():subset.size()+a.s(" of "," / ")+all.size();
         a.flex(controls,a.text(scope+a.s(" records   ·   "," 条记录   ·   ")+sum+" "+unit(target,sum),14,INK,true));
-        controls.addView(a.button(a.s("Filter photos  ▾","筛选照片  ▾"),GREEN,MINT,()->pick(all)));
+        if(!selected.isEmpty())controls.addView(a.button(a.s("Clear filter","清除筛选"),GREEN,MINT,()->{selected.clear();a.draw(true);}));
+        else if(projectTab!=0)controls.addView(a.button(a.s("Choose photos","选择照片"),GREEN,MINT,()->{projectTab=0;redraw(0);}));
         a.block(controls,12);
         boolean spikelets=target.equals(SPIKE);
         if(!spikelets && projectTab==2)projectTab=0;
@@ -160,9 +161,9 @@ final class Review {
             }
             else if(target.equals(SPIKE))a.block(a.text(a.s("Trait charts require a saved Full profile. These records contain counts and geometry only.","性状图表需要综合分析结果。当前记录仅含计数和几何信息。"),14,GRAY,false),14);
         } else {
-            a.block(a.text(a.s("Open a photo or tap its count to inspect individual ","打开照片或点击计数，逐个查看")+unit(target,2)+".",13,GRAY,false),12);
-            for(int i=0;i<Math.min(subset.size(),pageSize);i++)photoRow(subset.get(i));
-            if(subset.size()>pageSize)a.block(a.button(a.s("More photos","更多照片"),GREEN,MINT,()->{pageSize+=30;a.draw(true);}),8);
+            a.block(a.text(a.s("Check photos to filter counts and traits. Tap a count for details.","勾选照片可筛选计数和性状，点击数量可查看详情。"),13,GRAY,false),12);
+            for(int i=0;i<Math.min(all.size(),pageSize);i++)photoRow(all.get(i));
+            if(all.size()>pageSize)a.block(a.button(a.s("More photos","更多照片"),GREEN,MINT,()->{pageSize+=30;a.draw(true);}),8);
         }
     }
     void rawHeads(List<Photo> profiles) {
@@ -219,29 +220,16 @@ final class Review {
         }
         a.block(row,10);
     }
-    void pick(List<Photo> all) {
-        String[] names=new String[all.size()];
-        boolean[] checked=new boolean[all.size()];
-        for(int i=0;i<all.size();i++) {
-            Photo p=all.get(i);
-            names[i]="#"+p.id()+"   "+(p.note().isEmpty()?a.date(p):p.note())+"   /   "+a.label(p);
-            checked[i]=selected.isEmpty() || selected.contains(p.id());
-        }
-        AlertDialog d=new AlertDialog.Builder(a).setTitle(a.s("Filter photos","筛选照片"))
-            .setMultiChoiceItems(names,checked,(dialog,i,on)->checked[i]=on)
-            .setNeutralButton(a.s("All photos","全部照片"),null).setNegativeButton(a.s("Cancel","取消"),null)
-            .setPositiveButton(a.s("Apply","应用"),null).show();
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{selected.clear();d.dismiss();redraw(0);});
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            Set<Long> next=new HashSet<>();
-            for(int i=0;i<checked.length;i++)if(checked[i])next.add(all.get(i).id());
-            if(next.isEmpty()){a.toast(a.s("Select at least one photo.","请选择至少一张照片。"));return;}
-            selected.clear();if(next.size()!=all.size())selected.addAll(next);
-            pageSize=30;d.dismiss();redraw(0);
-        });
-    }
     void photoRow(Photo p) {
         LinearLayout card=a.row();a.round(card,WHITE,16);a.pad(card,10,10);
+        CheckBox check=new CheckBox(a);
+        check.setChecked(selected.contains(p.id()));
+        check.setContentDescription(a.s("Include photo #","选择照片 #")+p.id());
+        check.setOnClickListener(v->{
+            if(!selected.remove(p.id()))selected.add(p.id());
+            a.draw(true);
+        });
+        card.addView(check,a.dp(38),a.dp(48));
         ImageView thumb=new ImageView(a);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
         a.round(thumb,MINT,10);thumb.setClipToOutline(true);card.addView(thumb,a.dp(58),a.dp(64));
         Bitmap cached=cache.get(p.id());
@@ -261,7 +249,7 @@ final class Review {
         info.addView(a.text(a.s("View photo  ›","查看照片  ›"),13,GREEN,true));a.flex(card,info);
         card.setFocusable(true);card.setOnClickListener(v->open(p,IMAGE));
         TextView drill=a.button(a.label(p)+"  ›",GREEN,MINT,()->open(p,LIST));
-        a.pad(drill,8,7);drill.setMaxWidth(a.dp(134));card.addView(drill);
+        a.pad(drill,8,7);drill.setMaxWidth(a.dp(110));card.addView(drill);
         a.block(card,9);
     }
     void countCharts(List<Photo> subset) {

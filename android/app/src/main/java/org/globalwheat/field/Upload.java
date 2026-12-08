@@ -10,9 +10,26 @@ import java.util.concurrent.TimeUnit;
 public final class Upload extends Worker {
     public Upload(Context context, WorkerParameters params) { super(context,params); }
 
+    static boolean automatic(SharedPreferences prefs) {
+        return prefs.getBoolean("autoUpload",true);
+    }
+    static boolean allowed(SharedPreferences prefs,boolean manual) {
+        return prefs.contains("secret") && !prefs.getBoolean("paused",false) && (manual || automatic(prefs));
+    }
     static void schedule(Context c) {
-        if (!Vault.prefs(c).contains("secret") || Vault.prefs(c).getBoolean("paused",false)) return;
+        if(allowed(Vault.prefs(c),false))enqueue(c,Data.EMPTY);
+    }
+    static void once(Context c,long project,long[] ids) {
+        if(!allowed(Vault.prefs(c),true))return;
+        // WorkManager caps input size. Chunk by ID rather than authorizing future photos.
+        for(int i=0;i<ids.length;i+=400) {
+            long[] part=java.util.Arrays.copyOfRange(ids,i,Math.min(ids.length,i+400));
+            enqueue(c,new Data.Builder().putLong("project",project).putLongArray("ids",part).build());
+        }
+    }
+    private static void enqueue(Context c,Data input) {
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(Upload.class)
+            .setInputData(input)
             .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build();
         // Appending closes the race between the last empty read and a new photo arriving.
@@ -23,7 +40,10 @@ public final class Upload extends Worker {
         Context c = getApplicationContext();
         Store db = Store.get(c);
         SharedPreferences prefs = Vault.prefs(c);
-        while (!isStopped() && !prefs.getBoolean("paused",false)) {
+        long[] ids=getInputData().getLongArray("ids");
+        long project=getInputData().getLong("project",0);
+        boolean manual=ids!=null;
+        while (!isStopped() && allowed(prefs,manual)) {
             String token;
             try { token = Vault.read(c); }
             catch(Exception e) { token = ""; }
@@ -31,7 +51,7 @@ public final class Upload extends Worker {
                 prefs.edit().remove("secret").apply();
                 break;
             }
-            Store.Photo p = db.claim();
+            Store.Photo p = db.claim(project,ids);
             if (p == null) break;
             String task="";
             try {
@@ -41,7 +61,7 @@ public final class Upload extends Worker {
                         number++;
                         File file=pass.file(p.result());
                         if(file.isFile())continue;
-                        if(isStopped() || prefs.getBoolean("paused",false) || !prefs.contains("secret")) {
+                        if(isStopped() || !allowed(prefs,manual)) {
                             db.state(p.id(),"waiting","Profile saved through step "+(number-1),0);
                             return Result.success();
                         }
@@ -56,6 +76,10 @@ public final class Upload extends Worker {
                     Profile.write(Profile.summary(p.result()),summary.toString());
                     db.state(p.id(),"done","",summary.getJSONArray("spikelets").length());
                     continue;
+                }
+                if(isStopped() || !allowed(prefs,manual)) {
+                    db.state(p.id(),"waiting","",0);
+                    return Result.success();
                 }
                 String raw = Gateway.predict(Gateway.endpoint(p.options()), token, p.file());
                 Prediction prediction = new Prediction(raw,p.w(),p.h());

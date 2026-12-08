@@ -2,6 +2,8 @@ package org.globalwheat.field;
 
 import android.app.AlertDialog;
 import android.widget.*;
+import android.view.View;
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import java.util.*;
 import static org.globalwheat.field.MainActivity.*;
 import static org.globalwheat.field.Store.Photo;
@@ -12,16 +14,19 @@ final class Library {
     long session;
     boolean all,collapsed;
     String kind;
+    final Set<Long> selected=new LinkedHashSet<>();
+    List<Photo> selectable=Collections.emptyList();
     Library(MainActivity a){this.a=a;}
     String s(String en,String zh){return a.s(en,zh);}
     void restore() {
+        selected.clear();
         Map<Long,String> sessions=a.db.sessions(a.project);
         session=a.prefs.getLong("session."+a.project,0);
         if(!sessions.containsKey(session))session=sessions.keySet().iterator().next();
         kind=null;all=false;collapsed=false;
     }
     void choose(long id) {
-        all=id==0;collapsed=false;
+        selected.clear();all=id==0;collapsed=false;
         if(!all) {
             session=id;
             a.prefs.edit().putLong("session."+a.project,id).apply();
@@ -67,13 +72,17 @@ final class Library {
     }
     void tree() {
         if(kind!=null) {
-            a.block(a.button("‹  "+title()+"   /   "+label(kind),GREEN,MINT,()->{kind=null;a.draw(false);}),8);
+            a.block(a.button("‹  "+title()+"   /   "+label(kind),GREEN,MINT,()->{selected.clear();kind=null;a.draw(false);}),8);
             List<Photo> scope=new ArrayList<>();
             for(Photo p:a.photos)if(p.session()==session && (kind.isEmpty() || kind.equals(p.kind())))scope.add(p);
-            if(!scope.isEmpty())a.block(a.button(s("Select records","批量选择")+"  ·  "+scope.size(),WHITE,GREEN,()->select(scope)),10);
+            a.block(a.text(scope.size()+s(" records  ·  Check rows to move or delete"," 条记录  ·  勾选后移动或删除"),13,GRAY,false),10);
             a.records(false,scope);
             return;
         }
+        LinearLayout projects=a.row();
+        a.flex(projects,a.button(s("+ Project","＋ 新建项目"),GREEN,MINT,()->a.newProject()));
+        a.gap(projects,8);a.flex(projects,a.button(s("Delete project","删除项目"),RED,WHITE,this::deleteProject));
+        a.block(projects,6);
         LinearLayout top=a.row();
         a.flex(top,a.text(s("Sessions","采集批次"),20,INK,true));
         top.addView(a.button(s("+ Session","＋ 新批次"),WHITE,GREEN,()->edit(0)));a.block(top,12);
@@ -124,7 +133,7 @@ final class Library {
         }
     }
     void actions(Photo p) {
-        String[] names={s("Edit notes","编辑备注"),s("Move to session","移动到批次"),s("Delete record","删除记录")};
+        String[] names={s("Edit notes","编辑备注"),s("Move to project / session","移动到项目或批次"),s("Delete record","删除记录")};
         new AlertDialog.Builder(a).setTitle(s("Record #","记录 #")+p.id())
             .setItems(names,(d,i)->{
                 if(i==0)a.edit(s("Record notes","记录备注"),p.note(),note->{a.db.note(p.id(),note);a.draw(true);});
@@ -132,49 +141,131 @@ final class Library {
                 if(i==2)delete(Collections.singletonList(p));
             }).show();
     }
-    void select(List<Photo> scope) {
-        List<Photo> items=new ArrayList<>();
-        for(Photo p:scope)if(!p.state().equals("active"))items.add(p);
-        if(items.isEmpty()){busy();return;}
-        boolean[] checked=new boolean[items.size()];
-        String[] names=new String[items.size()];
-        for(int i=0;i<items.size();i++){
-            Photo p=items.get(i);
-            names[i]="#"+p.id()+"  "+(p.note().isEmpty()?a.date(p):p.note())+"  ·  "+label(p.kind());
+    void scope(List<Photo> records) {
+        selectable=new ArrayList<>();
+        Set<Long> valid=new HashSet<>();
+        for(Photo p:records)if(!p.state().equals("active")) {
+            selectable.add(p);valid.add(p.id());
         }
-        AlertDialog d=new AlertDialog.Builder(a).setTitle(s("Select records","选择记录"))
-            .setMultiChoiceItems(names,checked,(dialog,i,on)->checked[i]=on)
-            .setNeutralButton(s("All","全选"),null).setNegativeButton(s("Cancel","取消"),null)
-            .setPositiveButton(s("Next","下一步"),null).show();
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
-            boolean all=true;for(boolean b:checked)all&=b;
-            for(int i=0;i<checked.length;i++){checked[i]=!all;d.getListView().setItemChecked(i,!all);}
-        });
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            List<Photo> chosen=new ArrayList<>();
-            for(int i=0;i<checked.length;i++)if(checked[i])chosen.add(items.get(i));
-            if(chosen.isEmpty()){a.toast(s("Select at least one record.","请至少选择一条记录。"));return;}
-            d.dismiss();
-            new AlertDialog.Builder(a).setTitle(s("Selected","已选择")+" · "+chosen.size())
-                .setItems(new String[]{s("Move to session","移动到批次"),s("Delete records","删除记录")},(dlg,i)->{
-                    if(i==0)move(chosen);else delete(chosen);
-                }).setNegativeButton(s("Cancel","取消"),null).show();
-        });
+        selected.retainAll(valid);
+    }
+    void toggle(Photo p) {
+        if(p.state().equals("active")){busy();return;}
+        if(!selected.remove(p.id()))selected.add(p.id());
+        a.draw(true);
+    }
+    void clearSelection(){selected.clear();a.draw(true);}
+    TextView action(String label,int color,int fill,Runnable run) {
+        TextView t=a.button(label,color,fill,run);a.pad(t,4,5);return t;
+    }
+    LinearLayout toolbar() {
+        List<Photo> items=new ArrayList<>(),profiles=new ArrayList<>();
+        for(Photo p:selectable)if(selected.contains(p.id())) {
+            items.add(p);if(!p.full())profiles.add(p);
+        }
+        LinearLayout bar=a.column();bar.setBackgroundColor(WHITE);a.pad(bar,12,4);
+        LinearLayout top=a.row();
+        a.flex(top,a.text(items.size()+s(" selected"," 条已选"),15,INK,true));
+        boolean all=items.size()==selectable.size();
+        top.addView(action(all?s("Clear","清空"):s("All ","全选 ")+selectable.size(),GREEN,WHITE,()->{
+            if(all)selected.clear();else for(Photo p:selectable)selected.add(p.id());
+            a.draw(true);
+        }));
+        a.gap(top,10);top.addView(action(s("Cancel","取消"),GRAY,WHITE,this::clearSelection));
+        bar.addView(top);
+        LinearLayout actions=a.row();
+        a.flex(actions,action(s("Move","移动"),WHITE,GREEN,()->move(items)));
+        if(!profiles.isEmpty()){
+            a.gap(actions,6);
+            a.flex(actions,action(s("Profile ","综合分析 ")+profiles.size(),GREEN,MINT,()->a.batch(profiles)));
+        }
+        a.gap(actions,6);a.flex(actions,action(s("Delete","删除"),RED,0xffffeeea,()->delete(items)));
+        bar.addView(actions);
+        return bar;
+    }
+    void deleteProject() {
+        long id=a.project;
+        List<Photo> items=a.db.photos(id);
+        Map<Long,String> sessions=a.db.sessions(id);
+        if(items.stream().anyMatch(p->p.state().equals("active"))){busy();return;}
+        String message=a.title()+"\n"+sessions.size()+s(" sessions  ·  "," 个批次  ·  ")+items.size()+s(" records"," 条记录")
+            +s("\n\nPermanently remove every session, photo, queued upload and result in this project. Gallery originals are kept.",
+               "\n\n永久删除本项目的所有批次、应用内照片、待上传任务及分析结果。相册原图保留。");
+        if(a.db.projects().size()==1)message+=s("\nAn empty project will be created.","\n将自动创建一个空项目。");
+        new AlertDialog.Builder(a).setTitle(s("Delete project?","删除整个项目？")).setMessage(message)
+            .setNegativeButton(s("Cancel","取消"),null)
+            .setPositiveButton(s("Delete project","删除项目"),(d,w)->{
+                long next=a.db.deleteProject(id,items,sessions);
+                if(next==0){busy();return;}
+                for(Photo p:items)cache.remove(p.id());
+                a.prefs.edit().remove("session."+id).apply();
+                a.detail=0;a.switchTo(next);
+                a.toast(s("Project deleted","项目已删除"));
+            }).show();
     }
     void busy(){a.toast(s("Records changed or are being analyzed. Try again later.","记录已变更或正在分析，请稍后重试。"));}
     void move(List<Photo> chosen) {
-        List<String> names=new ArrayList<>();List<Long> projects=new ArrayList<>(),ids=new ArrayList<>();
-        for(Map.Entry<Long,String> project:a.db.projects().entrySet())
-            for(Map.Entry<Long,String> dest:a.db.sessions(project.getKey()).entrySet()) {
-                if(dest.getKey()==chosen.get(0).session())continue;
-                names.add(a.displayName(project.getValue())+" / "+dest.getValue());projects.add(project.getKey());ids.add(dest.getKey());
+        if(chosen.stream().anyMatch(p->p.state().equals("active"))){busy();return;}
+        Map<Long,String> projects=a.db.projects();
+        List<Long> ids=new ArrayList<>(projects.keySet());
+        ids.remove(a.project);ids.add(a.project);
+        List<String> names=new ArrayList<>();
+        for(long id:ids)names.add(a.displayName(projects.get(id))+(id==a.project?s(" (current)","（当前）"):""));
+        names.add(s("+ New project","＋ 新建项目"));
+        LinearLayout panel=a.column();a.pad(panel,22,10);
+        panel.addView(a.text(s("From ","从 ")+a.title()+" / "+chosen.get(0).sessionName(),14,GRAY,false));
+        a.gap(panel,12);panel.addView(a.text(s("Destination project","目标项目"),14,INK,true));
+        Spinner project=new Spinner(a),sessionPicker=new Spinner(a);
+        project.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,names));
+        panel.addView(project,MATCH_PARENT,a.dp(48));
+        EditText name=new EditText(a);name.setSingleLine();name.setHint(s("New project name","新项目名称"));panel.addView(name);
+        TextView dest=a.text(s("Destination session","目标批次"),14,INK,true);panel.addView(dest);
+        panel.addView(sessionPicker,MATCH_PARENT,a.dp(48));
+        List<Long> sessions=new ArrayList<>();
+        project.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> v){}
+            public void onItemSelected(AdapterView<?> v,View child,int i,long row) {
+                boolean create=i==ids.size();
+                name.setVisibility(create?View.VISIBLE:View.GONE);
+                dest.setVisibility(create?View.GONE:View.VISIBLE);
+                sessionPicker.setVisibility(dest.getVisibility());
+                sessions.clear();
+                if(create)return;
+                Map<Long,String> map=a.db.sessions(ids.get(i));
+                map.remove(chosen.get(0).session());
+                sessions.addAll(map.keySet());
+                List<String> labels=new ArrayList<>(map.values());
+                if(labels.isEmpty())labels.add(s("No other session here","没有其他批次"));
+                sessionPicker.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,labels));
             }
-        if(ids.isEmpty()){a.toast(s("Create another session first.","请先创建另一个批次。"));return;}
-        new AlertDialog.Builder(a).setTitle(s("Move to session","移动到批次")).setItems(names.toArray(new String[0]),(d,i)->{
-            if(a.db.move(chosen,projects.get(i),ids.get(i))) {
-                a.toast(s("Moved to ","已移至 ")+names.get(i));changed();
-            }else busy();
-        }).show();
+        });
+        if(ids.size()==1 && a.db.sessions(a.project).size()==1)project.setSelection(ids.size());
+        panel.addView(a.text(s("New captures will also use this destination.","新照片也将采集到该位置。"),13,GRAY,false));
+        ScrollView scroll=new ScrollView(a);scroll.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(s("Move records","移动记录")+" · "+chosen.size())
+            .setView(scroll).setNegativeButton(s("Cancel","取消"),null).setPositiveButton(s("Move","移动"),null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            int i=project.getSelectedItemPosition();
+            long target,batch;
+            if(i==ids.size()){
+                String value=name.getText().toString().trim();
+                if(value.isEmpty() || projects.values().stream().anyMatch(p->a.displayName(p).equalsIgnoreCase(value))){
+                    name.setError(s("Enter a unique project name.","请输入不重复的项目名称。"));return;
+                }
+                target=a.db.moveToNewProject(chosen,value);
+                if(target==0){dialog.dismiss();busy();return;}
+                batch=a.db.sessions(target).keySet().iterator().next();
+            }else{
+                int pos=sessionPicker.getSelectedItemPosition();
+                if(pos<0 || pos>=sessions.size()){a.toast(s("Choose another project or session.","请选择其他项目或批次。"));return;}
+                target=ids.get(i);batch=sessions.get(pos);
+                if(!a.db.move(chosen,target,batch)){dialog.dismiss();busy();return;}
+            }
+            dialog.dismiss();selected.clear();a.detail=0;a.review.clear();
+            a.project=target;a.prefs.edit().putLong("project",target).putLong("session."+target,batch).apply();
+            restore();a.tab=3;kind="";a.limit=30;a.draw(false);
+            a.toast(s("Moved to ","已移至 ")+a.title()+" / "+title());
+        });
     }
     void delete(List<Photo> chosen) {
         String title=chosen.size()==1?s("Delete record #","删除记录 #")+chosen.get(0).id()+"?":s("Delete records","删除记录")+" ("+chosen.size()+")?";
@@ -184,5 +275,5 @@ final class Library {
                 else busy();
             }).show();
     }
-    void changed(){a.detail=0;a.review.clear();a.draw(true);}
+    void changed(){selected.clear();a.detail=0;a.review.clear();a.draw(true);}
 }

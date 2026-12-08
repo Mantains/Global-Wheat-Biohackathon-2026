@@ -102,6 +102,10 @@ public class MainActivity extends Activity {
         db=Store.get(this);
         prefs=Vault.prefs(this);
         project=prefs.getLong("project",1);
+        if(!db.projects().containsKey(project)) {
+            project=db.projects().keySet().iterator().next();
+            prefs.edit().putLong("project",project).apply();
+        }
         language();library.restore();
         review.focusMasks=prefs.getBoolean("focus",true);
         if(state!=null) {
@@ -110,6 +114,9 @@ public class MainActivity extends Activity {
             pendingSession=state.getLong("pendingSession",library.session);
             library.all=state.getBoolean("allSessions");
             library.kind=state.getString("kind");
+            limit=state.getInt("limit",30);
+            long[] checked=state.getLongArray("checkedRecords");
+            if(checked!=null)for(long id:checked)library.selected.add(id);
             pendingModel=state.getString("model");
             pendingOptions=state.getString("options","{}");
             tab=state.getInt("tab");
@@ -136,6 +143,8 @@ public class MainActivity extends Activity {
         out.putLong("pendingSession",pendingSession);
         out.putBoolean("allSessions",library.all);
         out.putString("kind",library.kind);
+        out.putInt("limit",limit);
+        out.putLongArray("checkedRecords",library.selected.stream().mapToLong(Long::longValue).toArray());
         out.putString("model",pendingModel);
         out.putString("options",pendingOptions);
         out.putInt("tab",tab);
@@ -145,6 +154,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); handler.post(tick); }
     @Override protected void onPause() { handler.removeCallbacks(tick); super.onPause(); }
     @Override public void onBackPressed() {
+        if(!library.selected.isEmpty()){library.clearSelection();return;}
         if(tab==2 && detail!=0)review.back();
         else if(detail!=0) { detail=0; draw(false); }
         else if(tab==3 && library.kind!=null){library.kind=null;draw(false);}
@@ -198,7 +208,12 @@ public class MainActivity extends Activity {
     void toast(String msg) { Toast.makeText(this,msg,Toast.LENGTH_LONG).show(); }
     String model() { return prefs.getString("model",Gateway.SPROUT); }
     boolean paused() { return prefs.getBoolean("paused",false); }
-    String status() { return !prefs.contains("secret")?s("Key needed","需要密钥"):paused()?s("Queue paused","队列已暂停"):s("Auto-upload on","自动上传已开启"); }
+    boolean automatic(){return Upload.automatic(prefs);}
+    String status() {
+        if(paused())return s("Queue paused","队列已暂停");
+        if(!automatic())return s("Auto-upload off","自动上传已关闭");
+        return prefs.contains("secret")?s("Auto-upload on","自动上传已开启"):s("Key needed","需要密钥");
+    }
     String displayName(String name) {
         if("首次采集".equals(name))return s("First project","首次采集");
         if("公开样图测试".equals(name))return s("Public sample","公开样图测试");
@@ -209,6 +224,7 @@ public class MainActivity extends Activity {
         int y=preserve && scroll!=null?scroll.getScrollY():0;
         generation++;
         photos=scope();
+        if(detail!=0 || !(tab==0 || (tab==3 && library.kind!=null)))library.selected.clear();
         lastStatus=status();
         root.removeAllViews();
         LinearLayout bar=row();
@@ -265,7 +281,7 @@ public class MainActivity extends Activity {
                 });
                 pad(navButton,2,6);flex(nav,navButton);
             }
-            root.addView(nav);
+            root.addView(library.selected.isEmpty()?nav:library.toolbar());
         }
         ScrollView target=scroll;
         if(tab==2)review.restoreScroll(target,y);
@@ -321,31 +337,37 @@ public class MainActivity extends Activity {
             block(models,12);
             block(text(current(model()).summary()+(model().equals(Gateway.WEVIS)?s("  /  no scores","  /  无分数"):""),13,GRAY,false),7);
         }
-        if(!prefs.contains("secret")) block(button(s("Add team key to start uploading  ›","添加团队密钥以开始上传  ›"),GREEN,MINT,this::settings),12);
-        List<Photo> eligible=new ArrayList<>();
-        for(Photo saved:photos)if(!saved.full() && !saved.state().equals("active"))eligible.add(saved);
+        if(!prefs.contains("secret")) block(button(s("Add team key  ›","添加团队密钥  ›"),GREEN,MINT,this::settings),12);
         LinearLayout recent=row();
         flex(recent,text(s("Records","记录"),18,INK,true));
-        if(!eligible.isEmpty()){
-            recent.addView(button(s("Batch profile","批量分析"),GREEN,WHITE,()->batch(eligible)));
-            gap(recent,6);
-        }
-        recent.addView(button(s("Manage","管理"),GREEN,MINT,()->{tab=3;library.kind="";limit=30;draw(false);}));
+        recent.addView(text(s("Check to move, profile or delete","勾选可移动、分析或删除"),12,GRAY,false));
         block(recent,10);
         records(false);
     }
     void queue() {
         block(text(status()+s("  ·  This project","  ·  当前项目"),17,INK,true),16);
-        block(text(s("Uploads run in capture order across projects. Pausing lets the current request finish.","所有项目按采集顺序上传。暂停后，当前请求会继续完成。"),14,GRAY,false),8);
+        if(automatic())block(text(s("Uploads run in capture order across projects. Pausing lets the current request finish.","所有项目按采集顺序上传。暂停后，当前请求会继续完成。"),14,GRAY,false),8);
+        else block(text(s("New photos stay on this phone. Upload waiting records in this project once, or enable Auto-upload in Settings.","新照片只保存在手机上。可单次上传此项目待处理的记录，或在设置中开启自动上传。"),14,GRAY,false),8);
+        long[] waiting=photos.stream().filter(p->p.state().equals("waiting") || p.state().equals("active")).mapToLong(Photo::id).sorted().toArray();
+        if(!automatic() && waiting.length>0) {
+            TextView once=button(s("Upload once","单次上传")+" · "+waiting.length,WHITE,GREEN,()->{
+                if(!prefs.contains("secret")){settings();return;}
+                Upload.once(this,project,waiting);
+                toast(s("Scheduled for upload when connected","已安排联网后上传"));
+            });
+            once.setEnabled(!paused());if(paused())once.setAlpha(.45f);
+            block(once,12);
+            if(paused())block(text(s("Resume the queue to upload once.","请先恢复队列再单次上传。"),13,GRAY,false),6);
+        }
         LinearLayout actions=row();
         flex(actions,button(paused()?s("Resume all","全部恢复"):s("Pause all","全部暂停"),WHITE,GREEN,()->{
-            if(!prefs.contains("secret")) { settings();return; }
+            if(paused() && !prefs.contains("secret")) { settings();return; }
             prefs.edit().putBoolean("paused",!paused()).apply();
             Upload.schedule(this);
             draw(false);
         }));
         gap(actions,8);
-        flex(actions,button(s("Retry failed","重试失败记录"),GREEN,MINT,()->{
+        flex(actions,button(automatic()?s("Retry failed","重试失败记录"):s("Requeue failed","失败记录重新排队"),GREEN,MINT,()->{
             for(Photo p:photos)if(p.state().equals("failed")) db.state(p.id(),"waiting","",0);
             Upload.schedule(this);
             draw(false);
@@ -368,6 +390,11 @@ public class MainActivity extends Activity {
     }
     void records(boolean queue){records(queue,photos);}
     void records(boolean queue,List<Photo> records) {
+        if(!queue){
+            library.scope(records);
+            if(records.stream().anyMatch(p->p.state().equals("active")))
+                block(text(s("Records being analyzed cannot be selected.","正在分析的记录暂时无法选择。"),12,GRAY,false),6);
+        }
         int shown=0;
         for(Photo p:records) {
             if(queue && p.done())continue;
@@ -376,7 +403,7 @@ public class MainActivity extends Activity {
                 break;
             }
             LinearLayout card=row();
-            round(card,WHITE,16);
+            round(card,library.selected.contains(p.id())?MINT:WHITE,16);
             pad(card,10,10);
             ImageView thumb=new ImageView(this);
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -406,17 +433,24 @@ public class MainActivity extends Activity {
             if(!p.error().isEmpty())info.addView(text(p.error(),12,p.state().equals("active")?GREEN:RED,false));
             flex(card,info);
             TextView badge=text((p.done()?"✓  ":"")+label(p),13,p.state().equals("failed")?RED:GREEN,true);
-            round(badge,p.done()?MINT:PAPER,10);
+            round(badge,p.done()?(library.selected.contains(p.id())?WHITE:MINT):PAPER,10);
             pad(badge,9,6);
             LinearLayout side=column();side.setGravity(Gravity.END);
-            badge.setMaxWidth(dp(118));side.addView(badge);
+            badge.setMaxWidth(dp(118));side.addView(badge,WRAP_CONTENT,WRAP_CONTENT);
             if(!queue) {
-                TextView more=button("•••",GREEN,WHITE,()->library.actions(p));
-                more.setMinWidth(dp(48));more.setContentDescription(s("Manage record #","管理记录 #")+p.id());
-                side.addView(more);
+                CheckBox check=new CheckBox(this);
+                check.setChecked(library.selected.contains(p.id()));
+                check.setEnabled(!p.state().equals("active"));
+                check.setContentDescription(s("Select record #","选择记录 #")+p.id());
+                check.setOnClickListener(v->library.toggle(p));
+                side.addView(check,dp(48),dp(48));
+                card.setOnLongClickListener(v->{library.toggle(p);return true;});
             }
             card.addView(side);
-            card.setOnClickListener(v->{ detail=p.id();draw(false); });
+            card.setOnClickListener(v->{
+                if(!library.selected.isEmpty())library.toggle(p);
+                else {detail=p.id();draw(false);}
+            });
             block(card,10);
         }
         if(shown==0) {
@@ -426,27 +460,12 @@ public class MainActivity extends Activity {
             block(empty,12);
         }
     }
-    void batch(List<Photo> photos) {
-        String[] names=new String[photos.size()];
-        boolean[] checked=new boolean[photos.size()];
-        for(int i=0;i<photos.size();i++) {
-            Photo p=photos.get(i);
-            names[i]="#"+p.id()+"   "+(p.note().isEmpty()?date(p):p.note());
-        }
-        AlertDialog d=new AlertDialog.Builder(this).setTitle(s("Profile photos · 8 calls each","综合分析 · 每张 8 次调用"))
-            .setMultiChoiceItems(names,checked,(dialog,i,on)->checked[i]=on)
-            .setNeutralButton(s("Select all","全选"),null).setNegativeButton(s("Cancel","取消"),null)
-            .setPositiveButton(s("Run profiles","开始综合分析"),null).show();
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
-            boolean all=true;
-            for(boolean on:checked)all&=on;
-            for(int i=0;i<checked.length;i++){checked[i]=!all;d.getListView().setItemChecked(i,!all);}
-        });
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            List<Photo> batch=new ArrayList<>();
-            for(int i=0;i<checked.length;i++)if(checked[i])batch.add(photos.get(i));
-            if(batch.isEmpty()){toast(s("Select at least one photo.","请选择至少一张照片。"));return;}
-            d.dismiss();
+    void batch(List<Photo> batch) {
+        new AlertDialog.Builder(this).setTitle(s("Run full profiles?","开始综合分析？"))
+            .setMessage(batch.size()+s(" records · 8 requests each. Originals are kept."," 条记录，每条 8 次请求，原记录保留。")
+                +(automatic()?"":s(" Auto-upload is off. Start uploads in Queue.","自动上传已关闭，请在队列中手动上传。")))
+            .setNegativeButton(s("Cancel","取消"),null).setPositiveButton(s("Queue","加入队列"),(d,w)->{
+            library.clearSelection();
             toast(s("Preparing ","正在准备 ")+batch.size()+s(" profiles"," 份综合分析"));
             io.execute(()->{
                 int added=0;
@@ -454,10 +473,10 @@ public class MainActivity extends Activity {
                 if(added>0)Upload.schedule(this);
                 String message=s("Queued ","已加入队列 ")+added+s(" of "," / ")+batch.size()+s(" profiles"," 份综合分析");
                 runOnUiThread(()->{
-                    if(!isDestroyed()){toast(message);if(tab==0 && detail==0){tab=1;draw(false);}}
+                    if(!isDestroyed()){toast(message);if((tab==0 || tab==3) && detail==0 && library.selected.isEmpty()){tab=1;draw(false);}}
                 });
             });
-        });
+        }).show();
     }
     void showPhoto(Photo p) {
         block(text(title()+"  /  "+p.sessionName()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
@@ -480,7 +499,7 @@ public class MainActivity extends Activity {
             block(button(s("Run again with another model or settings","更换模型或参数重新分析"),WHITE,GREEN,()->choose(p)),10);
         }
         if(!p.error().isEmpty())block(text(p.error(),14,p.state().equals("active")?GREEN:RED,false),8);
-        if(p.state().equals("failed"))block(button(s("Retry upload","重试上传"),WHITE,GREEN,()->{
+        if(p.state().equals("failed"))block(button(automatic()?s("Retry upload","重试上传"):s("Return to queue","重新加入队列"),WHITE,GREEN,()->{
             db.state(p.id(),"waiting","",0); Upload.schedule(this);draw(false);
         }),10);
         block(button(p.note().isEmpty()?s("+  Add plot, cultivar or sample notes","＋ 添加地块、品种或样本备注"):p.note()+s("   ·   Edit","   ·   编辑"),GREEN,MINT,
@@ -591,17 +610,24 @@ public class MainActivity extends Activity {
         if(tab!=2) {
             names.add(s("+ New project","＋ 新建项目"));
             names.add(s("Rename current project","重命名当前项目"));
+            names.add(s("Delete current project","删除当前项目"));
         }
         new AlertDialog.Builder(this).setTitle(s("Projects","项目")).setItems(names.toArray(new String[0]),(d,i)->{
-            if(i<ids.size()) switchTo(ids.get(i));
-            else {
-                boolean add=i==ids.size();
-                edit(add?s("New project","新建项目"):s("Rename project","重命名项目"),add?"":title(),v->{
-                    if(v.isEmpty()) {toast(s("Enter a project name.","请输入项目名称。"));return;}
-                    switchTo(db.project(add?0:project,v));
-                });
-            }
+            if(i<ids.size())switchTo(ids.get(i));
+            else if(i==ids.size())newProject();
+            else if(i==ids.size()+1)editProject(false);
+            else library.deleteProject();
         }).show();
+    }
+    void newProject(){editProject(true);}
+    void editProject(boolean add) {
+        edit(add?s("New project","新建项目"):s("Rename project","重命名项目"),add?"":title(),v->{
+            if(v.isEmpty() || db.projects().entrySet().stream().anyMatch(e->
+                    (add || e.getKey()!=project) && displayName(e.getValue()).equalsIgnoreCase(v))){
+                toast(s("Enter a unique project name.","请输入不重复的项目名称。"));return;
+            }
+            switchTo(db.project(add?0:project,v));
+        });
     }
     void switchTo(long id) {
         review.clear();
@@ -733,6 +759,15 @@ public class MainActivity extends Activity {
     }
     void settings() {
         LinearLayout panel=column();pad(panel,22,10);
+        Switch auto=new Switch(this);
+        auto.setText(s("Auto-upload","自动上传"));auto.setTextSize(17);auto.setTextColor(INK);
+        auto.setTypeface(Typeface.DEFAULT_BOLD);auto.setMinHeight(dp(48));auto.setChecked(automatic());panel.addView(auto);
+        TextView hint=text("",13,GRAY,false);panel.addView(hint);
+        Runnable explain=()->hint.setText(auto.isChecked()?
+            s("Upload queued and new photos from all projects when connected.","联网后自动上传所有项目的待处理记录和新照片。"):
+            s("Keep photos on this phone. Use Queue to upload once. A request already in progress can finish.","照片保留在手机上，可在队列中单次上传。已发出的请求会继续完成。"));
+        auto.setOnCheckedChangeListener((v,on)->explain.run());explain.run();
+        gap(panel,12);
         panel.addView(text("Language  /  语言",14,GREEN,true));
         String[] codes={"en","zh","system"};
         Spinner languages=new Spinner(this);
@@ -745,20 +780,16 @@ public class MainActivity extends Activity {
         CheckBox focus=preference(panel,s("Highlight masks in previews","在缩略图突出目标掩膜"),"focus",true);
         CheckBox dense=preference(panel,s("Show boxes and scores on dense images","密集图像也显示边框和分数"),"denseLabels",false);
         gap(panel,8);panel.addView(text(s("Uploads","上传"),14,GREEN,true));
-        CheckBox pause=preference(panel,s("Pause uploads for all projects","暂停所有项目的上传"),"paused",false);
-        if(tab==2) {
-            pause.setEnabled(false);
-            panel.addView(text(s("Use Queue to change upload status while reviewing.","查看结果时，请在队列中更改上传状态。"),13,GRAY,false));
-        }
-        panel.addView(text(s("Team key  /  ","团队密钥  /  ")+status(),14,INK,true));
+        panel.addView(text(s("Team key  /  ","团队密钥  /  ")+(prefs.contains("secret")?s("Configured","已配置"):s("Not set","未设置")),14,INK,true));
+        if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),13,RED,false));
         EditText key=new EditText(this);
         key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setSingleLine();key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         key.setHint(prefs.contains("secret")?s("Leave blank to keep current key","留空保留现有密钥"):s("Enter X-API-Key","输入 X-API-Key"));
         panel.addView(key);
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),13,GRAY,false));
-        if(tab==2)panel.addView(text(s("After changing the key here, resume uploads in Queue.","在此更改密钥后，请前往队列恢复上传。"),13,GRAY,false));
-        gap(panel,12);panel.addView(text("WheatField  1.4.0",13,GRAY,false));
+        if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),13,GRAY,false));
+        gap(panel,12);panel.addView(text("WheatField  1.5.0",13,GRAY,false));
         ScrollView wrap=new ScrollView(this);wrap.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(s("Settings","设置")).setView(wrap)
             .setNegativeButton(s("Cancel","取消"),null)
@@ -775,14 +806,16 @@ public class MainActivity extends Activity {
                     if(!value.matches("[!-~]+")) {key.setError(s("Enter only the key value.","请只输入密钥值。"));return;}
                     Vault.save(this,value);
                 }
-                boolean resume=tab!=2 && !pause.isChecked() && (changed || paused());
+                boolean start=auto.isChecked() && (changed || !automatic());
                 SharedPreferences.Editor edit=prefs.edit().putString("language",codes[languages.getSelectedItemPosition()])
                     .putBoolean("oldest",oldest.isChecked()).putBoolean("denseLabels",dense.isChecked())
                     .putBoolean("focus",focus.isChecked());
-                if(tab!=2 || changed)edit.putBoolean("paused",tab==2 || pause.isChecked());
+                edit.putBoolean("autoUpload",auto.isChecked());
+                if(tab==2 && (changed || start))edit.putBoolean("paused",true);
                 if(focus.isChecked()!=prefs.getBoolean("focus",true))review.focusMasks=focus.isChecked();
                 edit.apply();language();dialog.dismiss();
-                if(resume)Upload.schedule(this);
+                if(tab!=2 && start)Upload.schedule(this);
+                if(start && paused())toast(s("Open Queue and tap Resume all.","打开队列，点击全部恢复。"));
                 draw(true);
             }catch(Exception e){toast(s("Could not store the key securely.","无法安全保存密钥。"));}
         });
