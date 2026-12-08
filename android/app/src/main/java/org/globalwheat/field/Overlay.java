@@ -1,0 +1,97 @@
+package org.globalwheat.field;
+
+import android.content.Context;
+import android.graphics.*;
+import android.view.*;
+import java.util.*;
+
+@android.annotation.SuppressLint("ViewConstructor") // Created only with decoded image data.
+final class Overlay extends View {
+    private static final int[] COLORS = {0xff63ffb7,0xffffd559,0xff55dafa,0xffff9981,0xffd0acff};
+    final Bitmap photo, masks;
+    private final Rect frame;
+    final Prediction data;
+    boolean mask = true, box = true, score = true;
+    private float zoom=1, dx, dy, lastX, lastY;
+    private final ScaleGestureDetector pinch;
+    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+    static Bitmap renderMasks(int w, int h, Prediction data) {
+        int[] pixels = new int[w*h];
+        for (Prediction.Head item : data.heads) {
+            if (item.mask()!=null)
+                Prediction.decode(item.mask(),w,h,pixels,color(item) & 0x80ffffff);
+        }
+        return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
+    }
+    private static int color(Prediction.Head head) {
+        return COLORS[Math.floorMod(head.idx(),COLORS.length)];
+    }
+    Overlay(Context c, Bitmap photo, Bitmap masks, Prediction data) {
+        super(c);
+        this.photo=photo;
+        frame=new Rect(0,0,photo.getWidth(),photo.getHeight());
+        this.masks=masks;
+        this.data=data;
+        setBackgroundColor(0xff102822);
+        pinch = new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            @Override public boolean onScale(ScaleGestureDetector d) {
+                float old=zoom;
+                zoom=Math.min(6,Math.max(1,old*d.getScaleFactor()));
+                dx+=(d.getFocusX()-getWidth()/2f-dx)*(1-zoom/old);
+                dy+=(d.getFocusY()-getHeight()/2f-dy)*(1-zoom/old);
+                return true;
+            }
+        });
+    }
+    private float scale() {
+        return zoom*Math.min((float)getWidth()/photo.getWidth(),(float)getHeight()/photo.getHeight());
+    }
+    @Override public boolean performClick() { return super.performClick(); }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        getParent().requestDisallowInterceptTouchEvent(e.getPointerCount()>1 || zoom>1);
+        pinch.onTouchEvent(e);
+        if(e.getActionMasked()==MotionEvent.ACTION_UP) performClick();
+        if(e.getActionMasked()==MotionEvent.ACTION_MOVE && e.getPointerCount()==1 && zoom>1) {
+            dx+=e.getX()-lastX;
+            dy+=e.getY()-lastY;
+        }
+        int i=e.getActionMasked()==MotionEvent.ACTION_POINTER_UP && e.getActionIndex()==0 ? 1 : 0;
+        lastX=e.getX(i);
+        lastY=e.getY(i);
+        float mx=Math.max(0,(photo.getWidth()*scale()-getWidth())/2);
+        float my=Math.max(0,(photo.getHeight()*scale()-getHeight())/2);
+        dx=Math.min(mx,Math.max(-mx,dx));
+        dy=Math.min(my,Math.max(-my,dy));
+        invalidate();
+        return true;
+    }
+    @Override protected void onDraw(Canvas canvas) {
+        float s=scale();
+        canvas.translate(dx+(getWidth()-photo.getWidth()*s)/2,dy+(getHeight()-photo.getHeight()*s)/2);
+        canvas.scale(s,s);
+        canvas.drawBitmap(photo,null,frame,pen);
+        if (mask && masks!=null) canvas.drawBitmap(masks,null,frame,pen);
+        if (data==null) return;
+        float dp=getResources().getDisplayMetrics().density/s;
+        pen.setTextSize(11*dp);
+        pen.setStrokeWidth(1.4f*dp);
+        for(Prediction.Head head:data.heads) {
+            float x=head.x(), y=head.y();
+            pen.setColor(color(head));
+            if(box) {
+                pen.setStyle(Paint.Style.STROKE);
+                canvas.drawRect(x,y,x+head.w(),y+head.h(),pen);
+            }
+            if(score && head.score()!=null) {
+                String label=String.format(Locale.US,"%.0f%%",head.score()*100);
+                pen.setStyle(Paint.Style.FILL);
+                float bottom=Math.max(15*dp,y);
+                x=Math.max(0,Math.min(x,photo.getWidth()-pen.measureText(label)-6*dp));
+                canvas.drawRect(x,bottom-15*dp,x+pen.measureText(label)+6*dp,bottom,pen);
+                pen.setColor(0xff102822);
+                canvas.drawText(label,x+3*dp,bottom-3*dp,pen);
+            }
+        }
+    }
+}
