@@ -99,23 +99,20 @@ final class Review {
     }
     void header(LinearLayout bar) {
         if(a.detail==0) {
-            a.flex(bar,a.text("Review",23,INK,true));
-            TextView local=a.text("On device",13,GREEN,true);a.pad(local,12,8);a.round(local,MINT,20);bar.addView(local);
+            a.flex(bar,a.text(a.s("Review","查看结果"),23,INK,true));
         } else {
-            String parent=a.highlight<0?"Review":section==LIST?"List":"Photo";
+            String parent=a.highlight<0?a.s("Review","查看结果"):section==LIST?a.s("List","列表"):a.s("Photo","照片");
             bar.addView(a.button("‹  "+parent,GREEN,MINT,this::back));a.gap(bar,12);
-            a.flex(bar,a.text("Photo #"+a.detail,18,INK,true));
-            if(a.highlight>=0)bar.addView(a.button("Photos",GREEN,WHITE,()->{
-                a.highlight=-1;projectTab=0;projectY=0;back();
-            }));
+            a.flex(bar,a.text(a.s("Photo #","照片 #")+a.detail,18,INK,true));
+
         }
     }
     void project() {
         Map<String,List<Photo>> groups=new LinkedHashMap<>();
         for(Photo p:a.photos)if(p.done())groups.computeIfAbsent(p.options().group(),k->new ArrayList<>()).add(p);
         if(groups.isEmpty()) {
-            a.block(a.text("No saved results",20,INK,true),20);
-            a.block(a.text("Completed analyses appear here. Use Capture for new photos or check pending work in Queue.",15,GRAY,false),8);
+            a.block(a.text(a.s("No saved results","暂无结果"),20,INK,true),20);
+            a.block(a.text(a.s("Completed analyses appear here. Use Capture for new photos or check pending work in Queue.","已完成的分析将在这里显示。请在采集页添加照片，或在队列中查看进度。"),15,GRAY,false),8);
             return;
         }
         if(target.isEmpty())target=groups.keySet().iterator().next();
@@ -127,16 +124,16 @@ final class Review {
             selected.retainAll(valid);
         }
         LinearLayout cards=a.row();
-        a.flex(cards,metric(HEAD,"Wheat heads",groups.get(HEAD)));a.gap(cards,8);
-        a.flex(cards,metric(SPIKE,"Spikelets",groups.get(SPIKE)));a.block(cards,8);
+        a.flex(cards,metric(HEAD,a.s("Wheat heads","麦穗"),groups.get(HEAD)));a.gap(cards,8);
+        a.flex(cards,metric(SPIKE,a.s("Spikelets","小穗"),groups.get(SPIKE)));a.block(cards,8);
         List<String> others=new ArrayList<>(groups.keySet());others.remove(HEAD);others.remove(SPIKE);
-        if(!others.isEmpty())a.block(a.button(others.contains(target)?"Target   /   "+target+"  ▾":"Other targets  ▾",GREEN,MINT,
-            ()->new AlertDialog.Builder(a).setTitle("Saved targets").setItems(others.toArray(new String[0]),
+        if(!others.isEmpty())a.block(a.button(others.contains(target)?a.s("Target   /   ","目标   /   ")+target+"  ▾":a.s("Other targets  ▾","其他目标  ▾"),GREEN,MINT,
+            ()->new AlertDialog.Builder(a).setTitle(a.s("Saved targets","已保存的目标")).setItems(others.toArray(new String[0]),
                 (d,i)->changeTarget(others.get(i))).show()),8);
         List<Photo> all=groups.getOrDefault(target,Collections.emptyList());
         if(all.isEmpty()) {
-            a.block(a.text(target.equals(HEAD)?"No wheat head counts":"No spikelet counts",18,INK,true),20);
-            a.block(a.text(target.equals(HEAD)?"This project has no completed Wheat heads runs. Experimental head masks in full profiles are excluded.":"This project has no completed Spikelets or Full profile runs.",14,GRAY,false),8);
+            a.block(a.text(target.equals(HEAD)?a.s("No wheat head counts","暂无麦穗计数"):a.s("No spikelet counts","暂无小穗计数"),18,INK,true),20);
+            a.block(a.text(target.equals(HEAD)?a.s("No completed Wheat heads runs in this selection. Experimental head masks in full profiles are excluded.","当前范围没有麦穗计数结果。综合分析中的实验性麦穗掩膜不计入统计。"):a.s("No completed Spikelets or Full profile runs in this selection.","当前范围没有小穗计数或综合分析结果。"),14,GRAY,false),8);
             if(target.equals(HEAD) && !profiles.isEmpty())rawHeads(profiles);
             return;
         }
@@ -145,33 +142,33 @@ final class Review {
         if(subset.isEmpty()){selected.clear();subset.addAll(all);}
         LinearLayout controls=a.row();
         int sum=0;for(Photo p:subset)sum+=p.heads();
-        String scope=selected.isEmpty()?"All "+all.size():subset.size()+" of "+all.size();
-        a.flex(controls,a.text(scope+" records   ·   "+sum+" "+unit(target,sum),14,INK,true));
-        controls.addView(a.button("Filter photos  ▾",GREEN,MINT,()->pick(all)));
+        String scope=selected.isEmpty()?a.s("All ","全部 ")+all.size():subset.size()+a.s(" of "," / ")+all.size();
+        a.flex(controls,a.text(scope+a.s(" records   ·   "," 条记录   ·   ")+sum+" "+unit(target,sum),14,INK,true));
+        controls.addView(a.button(a.s("Filter photos  ▾","筛选照片  ▾"),GREEN,MINT,()->pick(all)));
         a.block(controls,12);
         boolean spikelets=target.equals(SPIKE);
         if(!spikelets && projectTab==2)projectTab=0;
-        tabs(spikelets?new String[]{"Photos","Counts","Traits"}:new String[]{"Photos","Counts"},projectTab,
+        tabs(spikelets?new String[]{a.s("Photos","照片"),a.s("Counts","计数"),a.s("Traits","性状")}:new String[]{a.s("Photos","照片"),a.s("Counts","计数")},projectTab,
                 i->{projectTab=i;redraw(0);});
         if(projectTab==1)countCharts(subset);
         else if(projectTab==2) {
             List<Photo> full=new ArrayList<>();
             for(Photo p:subset)if(p.full())full.add(p);
             if(!full.isEmpty()) {
-                a.block(a.text("Full profiles only   ·   "+full.size()+" of "+subset.size()+" records",14,GRAY,false),12);
+                a.block(a.text(a.s("Full profiles only   ·   ","仅综合分析   ·   ")+full.size()+a.s(" of "," / ")+subset.size()+a.s(" records"," 条记录"),14,GRAY,false),12);
                 loadTraits(full,false);
             }
-            else if(target.equals(SPIKE))a.block(a.text("Trait charts require a saved Full profile. These records contain counts and geometry only.",14,GRAY,false),14);
+            else if(target.equals(SPIKE))a.block(a.text(a.s("Trait charts require a saved Full profile. These records contain counts and geometry only.","性状图表需要综合分析结果。当前记录仅含计数和几何信息。"),14,GRAY,false),14);
         } else {
-            a.block(a.text("Open a photo or tap its count to inspect individual "+unit(target,2)+".",13,GRAY,false),12);
+            a.block(a.text(a.s("Open a photo or tap its count to inspect individual ","打开照片或点击计数，逐个查看")+unit(target,2)+".",13,GRAY,false),12);
             for(int i=0;i<Math.min(subset.size(),pageSize);i++)photoRow(subset.get(i));
-            if(subset.size()>pageSize)a.block(a.button("More photos",GREEN,MINT,()->{pageSize+=30;a.draw(true);}),8);
+            if(subset.size()>pageSize)a.block(a.button(a.s("More photos","更多照片"),GREEN,MINT,()->{pageSize+=30;a.draw(true);}),8);
         }
     }
     void rawHeads(List<Photo> profiles) {
         LinearLayout panel=a.column();a.block(panel,12);
-        heading(panel,"Head layers in full profiles");
-        panel.addView(a.text("These saved masks may split a single ear into several detections. Check the image before interpreting the count.",14,GRAY,false));
+        heading(panel,a.s("Head layers in full profiles","综合分析中的麦穗图层"));
+        panel.addView(a.text(a.s("These saved masks may split a single ear into several detections. Check the image before interpreting the count.","掩膜可能将单个麦穗分成多个目标，请结合照片核实计数。"),14,GRAY,false));
         a.gap(panel,10);
         int generation=a.generation;
         io.execute(()->{
@@ -181,16 +178,17 @@ final class Review {
                     int n=new JSONObject(Profile.read(Profile.Pass.HEADS.file(p.result()))).getJSONArray("objects").length();
                     a.runOnUiThread(()->{
                         if(generation!=a.generation||a.isDestroyed())return;
-                        row(panel,"Photo #"+p.id()+"   ·   "+n+" raw detections","View experimental head masks",()->{
+                        row(panel,a.s("Photo #","照片 #")+p.id()+"   ·   "+n+a.s(" raw detections"," 个原始检测目标"),a.s("View experimental head masks","查看实验性麦穗掩膜"),()->{
                             rememberProject();a.detail=p.id();section=IMAGE;a.layerRecord=p.id();
                             a.layer=Profile.Pass.HEADS;a.highlight=-1;photoY=0;redraw(0);
                         });
                     });
-                }catch(Exception e){a.runOnUiThread(()->panel.addView(a.text("Photo #"+p.id()+" · Layer unavailable",14,GRAY,false)));}
+                }catch(Exception e){a.runOnUiThread(()->panel.addView(a.text(a.s("Photo #","照片 #")+p.id()+a.s(" · Layer unavailable"," · 图层不可用"),14,GRAY,false)));}
             }
         });
     }
     String unit(String group,int n) {
+        if(a.chinese)return group.equals(HEAD)?"麦穗":group.equals(SPIKE)?"小穗":"目标";
         if(group.equals(HEAD))return n==1?"head":"heads";
         if(group.equals(SPIKE))return n==1?"spikelet":"spikelets";
         return n==1?"match":"matches";
@@ -208,7 +206,7 @@ final class Review {
         boolean filtered=active && !selected.isEmpty();
         if(photos!=null)for(Photo p:photos)if(!filtered || selected.contains(p.id())){sum+=p.heads();count++;}
         card.addView(a.text(photos==null?"—":String.valueOf(sum),30,active?WHITE:GREEN,true));
-        card.addView(a.text(photos==null?"No saved counts":count+(filtered?" selected":count==1?" record":" records"),13,active?0xffd5ecdd:GRAY,false));
+        card.addView(a.text(photos==null?a.s("No saved counts","暂无计数"):count+(filtered?a.s(" selected"," 条已选"):count==1?a.s(" record"," 条记录"):a.s(" records"," 条记录")),13,active?0xffd5ecdd:GRAY,false));
         card.setFocusable(true);card.setSelected(active);card.setOnClickListener(v->changeTarget(group));
         return card;
     }
@@ -226,18 +224,18 @@ final class Review {
         boolean[] checked=new boolean[all.size()];
         for(int i=0;i<all.size();i++) {
             Photo p=all.get(i);
-            names[i]="#"+p.id()+"   "+(p.note().isEmpty()?a.date(p):p.note())+"   /   "+p.options().countLabel(p.heads());
+            names[i]="#"+p.id()+"   "+(p.note().isEmpty()?a.date(p):p.note())+"   /   "+a.label(p);
             checked[i]=selected.isEmpty() || selected.contains(p.id());
         }
-        AlertDialog d=new AlertDialog.Builder(a).setTitle("Filter photos")
+        AlertDialog d=new AlertDialog.Builder(a).setTitle(a.s("Filter photos","筛选照片"))
             .setMultiChoiceItems(names,checked,(dialog,i,on)->checked[i]=on)
-            .setNeutralButton("All photos",null).setNegativeButton("Cancel",null)
-            .setPositiveButton("Apply",null).show();
+            .setNeutralButton(a.s("All photos","全部照片"),null).setNegativeButton(a.s("Cancel","取消"),null)
+            .setPositiveButton(a.s("Apply","应用"),null).show();
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{selected.clear();d.dismiss();redraw(0);});
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             Set<Long> next=new HashSet<>();
             for(int i=0;i<checked.length;i++)if(checked[i])next.add(all.get(i).id());
-            if(next.isEmpty()){a.toast("Select at least one photo.");return;}
+            if(next.isEmpty()){a.toast(a.s("Select at least one photo.","请选择至少一张照片。"));return;}
             selected.clear();if(next.size()!=all.size())selected.addAll(next);
             pageSize=30;d.dismiss();redraw(0);
         });
@@ -258,10 +256,11 @@ final class Review {
         LinearLayout info=a.column();
         TextView title=a.text("#"+p.id()+(p.note().isEmpty()?"":"  "+p.note()),15,INK,true);
         title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);info.addView(title);
-        info.addView(a.text(p.full()?"Full profile":Parameters.title(p.model()),12,GRAY,false));
-        info.addView(a.text("View photo  ›",13,GREEN,true));a.flex(card,info);
+        if(a.library.all)info.addView(a.text(p.sessionName(),12,GRAY,false));
+        info.addView(a.text(p.full()?a.s("Full profile","综合分析"):Parameters.title(p.model()),12,GRAY,false));
+        info.addView(a.text(a.s("View photo  ›","查看照片  ›"),13,GREEN,true));a.flex(card,info);
         card.setFocusable(true);card.setOnClickListener(v->open(p,IMAGE));
-        TextView drill=a.button(p.options().countLabel(p.heads())+"  ›",GREEN,MINT,()->open(p,LIST));
+        TextView drill=a.button(a.label(p)+"  ›",GREEN,MINT,()->open(p,LIST));
         a.pad(drill,8,7);drill.setMaxWidth(a.dp(134));card.addView(drill);
         a.block(card,9);
     }
@@ -269,11 +268,11 @@ final class Review {
         List<Integer> values=new ArrayList<>();
         int total=0,max=0;
         for(Photo p:subset){values.add(p.heads());total+=p.heads();max=Math.max(max,p.heads());}
-        a.block(a.text(String.format(Locale.US,"Mean %.1f per record    /    Peak %d",total/(double)subset.size(),max),16,INK,true),15);
-        a.block(a.text("Includes zero counts and repeat runs. Tap a record to open its detections.",13,GRAY,false),6);
+        a.block(a.text(String.format(Locale.US,a.s("Mean %.1f per record    /    Peak %d","每条平均 %.1f    /    最大 %d"),total/(double)subset.size(),max),16,INK,true),15);
+        a.block(a.text(a.s("Includes zero counts and repeat runs. Tap a record to open its detections.","包含零计数和重复分析。点击记录查看检测结果。"),13,GRAY,false),6);
         LinearLayout panel=a.column();a.block(panel,0);
-        bars(panel,"Count distribution",Distribution.histogram(values),values.size());
-        heading(panel,"Counts by photo");
+        bars(panel,a.s("Count distribution","计数分布"),Distribution.histogram(values),values.size());
+        heading(panel,a.s("Counts by photo","按照片查看计数"));
         for(int i=0;i<Math.min(pageSize,subset.size());i++) {
             Photo p=subset.get(i);
             LinearLayout r=a.row();a.pad(r,12,6);a.round(r,WHITE,12);
@@ -283,31 +282,31 @@ final class Review {
             r.addView(a.text(p.heads()+"  ›",15,GREEN,true));
             r.setOnClickListener(v->open(p,LIST));panel.addView(r);a.gap(panel,5);
         }
-        if(subset.size()>pageSize)panel.addView(a.button("More photos",GREEN,MINT,()->{pageSize+=30;a.draw(true);}));
+        if(subset.size()>pageSize)panel.addView(a.button(a.s("More photos","更多照片"),GREEN,MINT,()->{pageSize+=30;a.draw(true);}));
     }
     void photo(Photo p) {
         String group=p.options().group();
-        String plural=group.equals(SPIKE)?"Spikelets":group.equals(HEAD)?"Heads":"Objects";
+        String plural=group.equals(SPIKE)?a.s("Spikelets","小穗"):group.equals(HEAD)?a.s("Heads","麦穗"):a.s("Objects","目标");
         String note=p.note().isEmpty()?a.date(p):p.note();
-        a.block(a.text(a.title()+"   /   "+note,14,GRAY,false),6);
+        a.block(a.text(a.title()+"   /   "+p.sessionName()+"   /   "+note,14,GRAY,false),6);
         if(a.highlight>=0) {
             focused(p);
             return;
         }
-        a.block(a.text(p.full() && section==IMAGE && a.layer==Profile.Pass.HEADS?"Head masks":p.options().countLabel(p.heads()),24,INK,true),4);
-        a.block(a.text(p.full()?"Full profile   ·   SPROUT 2":Parameters.title(p.model())+"   /   "+p.options().summary(),13,GRAY,false),2);
+        a.block(a.text(p.full() && section==IMAGE && a.layer==Profile.Pass.HEADS?a.s("Head masks","麦穗掩膜"):a.label(p),24,INK,true),4);
+        a.block(a.text(p.full()?a.s("Full profile   ·   SPROUT 2","综合分析   ·   SPROUT 2"):Parameters.title(p.model())+"   /   "+p.options().summary(),13,GRAY,false),2);
         if(!p.full() && section==TRAITS)section=IMAGE;
-        tabs(p.full()?new String[]{"Image",plural,"Traits"}:new String[]{"Image",plural},section,
+        tabs(p.full()?new String[]{a.s("Image","图像"),plural,a.s("Traits","性状")}:new String[]{a.s("Image","图像"),plural},section,
                 i->{section=i;redraw(0);});
         if(section==IMAGE) {
             a.showImage(p,this::inspect);
-            a.block(a.button("Inspect "+plural.toLowerCase(Locale.US)+"  ›",WHITE,GREEN,()->{section=LIST;redraw(0);}),12);
+            a.block(a.button(a.s("Inspect ","查看")+plural.toLowerCase(Locale.US)+"  ›",WHITE,GREEN,()->{section=LIST;redraw(0);}),12);
         } else if(section==LIST) {
             if(p.heads()==0) {
-                a.block(a.text("No detections in this saved result. Open Image to check the photo.",15,GRAY,false),14);
+                a.block(a.text(a.s("No detections in this saved result. Open Image to check the photo.","当前结果未检测到目标，请打开图像查看照片。"),15,GRAY,false),14);
                 return;
             }
-            if(p.full())a.block(a.text("¹ Tip overlap is experimental. It measures mask overlap, not a confirmed terminal spikelet.",12,GRAY,false),8);
+            if(p.full())a.block(a.text(a.s("¹ Tip overlap is experimental. It measures mask overlap, not a confirmed terminal spikelet.","¹ 顶端重叠率是实验性指标，仅表示掩膜重叠程度，不能确认顶端小穗。"),12,GRAY,false),8);
             new DetectionList(a,p);
         } else loadTraits(Collections.singletonList(p),true);
     }
@@ -318,12 +317,12 @@ final class Review {
     }
     String name(Photo p) {
         String group=p.options().group();
-        return SPIKE.equals(group)?"Spikelet":HEAD.equals(group)?"Head":"Object";
+        return SPIKE.equals(group)?a.s("Spikelet","小穗"):HEAD.equals(group)?a.s("Head","麦穗"):a.s("Object","目标");
     }
     void readItems(Photo p) {
         int generation=a.generation;
         LinearLayout panel=a.column();a.block(panel,10);
-        panel.addView(a.text("Reading saved detections…",14,GRAY,false));
+        panel.addView(a.text(a.s("Reading saved detections…","正在读取检测结果…"),14,GRAY,false));
         io.execute(()->{
             try {
                 JSONArray items=p.full()?new JSONObject(Profile.read(Profile.summary(p.result()))).getJSONArray("spikelets")
@@ -338,47 +337,47 @@ final class Review {
     }
     String measure(JSONObject item) {
         String key=item.has("area_px")?"area_px":"area";
-        String area=item.isNull(key)?"Area unavailable":item.optLong(key)+" px²";
-        return area+(item.isNull("score")?"":String.format(Locale.US,"   /   Score %.3f",item.optDouble("score")));
+        String area=item.isNull(key)?a.s("Area unavailable","面积未知"):item.optLong(key)+" px²";
+        return area+(item.isNull("score")?"":String.format(Locale.US,a.s("   /   Score %.3f","   /   分数 %.3f"),item.optDouble("score")));
     }
     void showMetrics(LinearLayout panel,Photo p,JSONArray items) {
         int index=0;
         while(index<items.length() && items.optJSONObject(index).optInt("idx")!=a.highlight)index++;
-        if(index==items.length()){panel.addView(a.text("Detection unavailable",15,RED,true));return;}
+        if(index==items.length()){panel.addView(a.text(a.s("Detection unavailable","检测结果不可用"),15,RED,true));return;}
         final int at=index;
         JSONObject item=items.optJSONObject(at);
         LinearLayout step=a.row();
-        TextView prev=a.button("‹  Previous",GREEN,MINT,()->inspect(items.optJSONObject(at-1).optInt("idx")));
-        TextView next=a.button("Next  ›",GREEN,MINT,()->inspect(items.optJSONObject(at+1).optInt("idx")));
+        TextView prev=a.button(a.s("‹  Previous","‹  上一个"),GREEN,MINT,()->inspect(items.optJSONObject(at-1).optInt("idx")));
+        TextView next=a.button(a.s("Next  ›","下一个  ›"),GREEN,MINT,()->inspect(items.optJSONObject(at+1).optInt("idx")));
         prev.setEnabled(at>0);next.setEnabled(at+1<items.length());
         if(!prev.isEnabled())prev.setAlpha(.45f);
         if(!next.isEnabled())next.setAlpha(.45f);
-        a.flex(step,prev);TextView pos=a.text((at+1)+" of "+items.length(),14,INK,true);a.pad(pos,12,4);step.addView(pos);a.flex(step,next);
+        a.flex(step,prev);TextView pos=a.text((at+1)+a.s(" of "," / ")+items.length(),14,INK,true);a.pad(pos,12,4);step.addView(pos);a.flex(step,next);
         panel.addView(step);a.gap(panel,10);
         if(p.full()) {
             LinearLayout labels=a.column();a.pad(labels,14,10);a.round(labels,DEEP,16);
             for(Profile.Pass pass:Profile.TRAITS) {
                 LinearLayout line=a.row();a.pad(line,0,4);
-                a.flex(line,a.text(pass.title,14,WHITE,false));
-                line.addView(a.text(Profile.shortName(item.optString(pass.id())),14,GOLD,true));
+                a.flex(line,a.text(a.passName(pass),14,WHITE,false));
+                line.addView(a.text(a.traitName(item.optString(pass.id())),14,GOLD,true));
                 labels.addView(line);
             }
             panel.addView(labels);
         }
-        heading(panel,"Measurements");
+        heading(panel,a.s("Measurements","测量数据"));
         panel.addView(a.text(measure(item),15,INK,true));
-        panel.addView(a.text("Box [x, y, width, height] in pixels\n"+item.optJSONArray("bbox"),14,GRAY,false));
+        panel.addView(a.text(a.s("Box [x, y, width, height] in pixels\n","边框 [x, y, 宽, 高]（像素）\n")+item.optJSONArray("bbox"),14,GRAY,false));
         if(!p.full())return;
-        heading(panel,"Trait coverage");
-        panel.addView(a.text("Share of the selected mask covered by each class. Over 50% is required for a label.",13,GRAY,false));
+        heading(panel,a.s("Trait coverage","性状覆盖率"));
+        panel.addView(a.text(a.s("Share of the selected mask covered by each class. Over 50% is required for a label.","各类别覆盖当前掩膜的比例。超过 50% 才会分配标签。"),13,GRAY,false));
         for(Profile.Pass pass:Profile.TRAITS) {
             JSONObject fractions=item.optJSONObject(pass.id()+"_coverage");
             if(fractions==null)continue;
-            heading(panel,pass.title);
+            heading(panel,a.passName(pass));
             LinearLayout card=a.column();a.round(card,WHITE,14);a.pad(card,12,8);
             for(String label:pass.classes) {
                 LinearLayout line=a.row();a.pad(line,0,3);
-                a.flex(line,a.text(Profile.shortName(label),14,INK,false));
+                a.flex(line,a.text(a.traitName(label),14,INK,false));
                 line.addView(a.text(fractions.isNull(label)?"—":String.format(Locale.US,"%.1f%%",fractions.optDouble(label)*100),14,GREEN,true));
                 card.addView(line);
             }
@@ -389,13 +388,13 @@ final class Review {
         a.runOnUiThread(()->{
             if(a.generation!=generation || a.isDestroyed())return;
             panel.removeAllViews();
-            panel.addView(a.text("This result is missing or unreadable on this device.",14,RED,true));
+            panel.addView(a.text(a.s("This result is missing or unreadable on this device.","结果缺失或无法读取。"),14,RED,true));
         });
     }
     void loadTraits(List<Photo> photos,boolean single) {
         int generation=a.generation;
         LinearLayout panel=a.column();
-        panel.addView(a.text("Reading saved traits…",14,GRAY,false));a.block(panel,12);
+        panel.addView(a.text(a.s("Reading saved traits…","正在读取性状…"),14,GRAY,false));a.block(panel,12);
         io.execute(()->{
             Distribution totals=new Distribution();
             int missing=0;
@@ -411,7 +410,7 @@ final class Review {
             a.runOnUiThread(()->{
                 if(generation!=a.generation || a.isDestroyed())return;
                 panel.removeAllViews();
-                if(failures>0)panel.addView(a.text(failures+" unreadable profiles excluded",14,RED,true));
+                if(failures>0)panel.addView(a.text(failures+a.s(" unreadable profiles excluded"," 份无法读取的综合分析已排除"),14,RED,true));
                 if(!totals.perPhoto.isEmpty())render(panel,totals,single);
 
             });
@@ -432,20 +431,20 @@ final class Review {
     void render(LinearLayout panel,Distribution data,boolean single) {
         int n=data.areas.size();
         LinearLayout hero=a.column();a.round(hero,DEEP,18);a.pad(hero,16,16);
-        hero.addView(a.text(single?"PHOTO REVIEW":"PROJECT REVIEW   /   "+data.perPhoto.size()+" PROFILES",12,GOLD,true));
-        hero.addView(a.text(n+" spikelets",27,WHITE,true));
-        hero.addView(a.text(data.stressed+" stressed   ·   "+data.underdeveloped+" underdeveloped",14,WHITE,false));
+        hero.addView(a.text(single?a.s("PHOTO REVIEW","照片概览"):a.s("PROJECT REVIEW   /   ","结果概览   /   ")+data.perPhoto.size()+a.s(" PROFILES"," 份综合分析"),12,GOLD,true));
+        hero.addView(a.text(n+a.s(" spikelets"," 个小穗"),27,WHITE,true));
+        hero.addView(a.text(data.stressed+a.s(" stressed   ·   "," 个受胁迫   ·   ")+data.underdeveloped+a.s(" underdeveloped"," 个发育不全"),14,WHITE,false));
         panel.addView(hero);
-        if(data.capped>0)panel.addView(a.text(data.capped+" profiles reached the 31-instance limit.",14,RED,true));
-        if(n==0){panel.addView(a.text("No spikelets detected. Inspect the mask layers.",14,GRAY,false));return;}
+        if(data.capped>0)panel.addView(a.text(data.capped+a.s(" profiles reached the 31-instance limit."," 份综合分析达到 31 个实例的上限。"),14,RED,true));
+        if(n==0){panel.addView(a.text(a.s("No spikelets detected. Inspect the mask layers.","未检测到小穗，请检查掩膜图层。"),14,GRAY,false));return;}
         a.gap(panel,8);
-        panel.addView(a.text("Each class must cover over half of a spikelet. "+data.unassigned+
-                " have at least one unassigned trait. Percentages include all spikelets.",13,GRAY,false));
-        if(!single)panel.addView(a.text("Repeated runs count separately. Open Photos to inspect individual records.",13,GRAY,false));
-        for(Profile.Pass pass:Profile.TRAITS)bars(panel,pass.title,data.counts.get(pass),n);
-        if(!single)bars(panel,"Spikelets per photo",Distribution.histogram(data.perPhoto),data.perPhoto.size());
-        bars(panel,"Mask area (px²)",Distribution.histogram(data.areas),n);
-        panel.addView(a.text("Pixel areas depend on framing and resolution. Health describes visible stress only.",13,GRAY,false));
+        panel.addView(a.text(a.s("Each class must cover over half of a spikelet. ","类别覆盖率须超过小穗面积的一半。")+data.unassigned+
+                a.s(" have at least one unassigned trait. Percentages include all spikelets."," 个小穗至少有一项性状未分类。百分比以全部小穗计算。"),13,GRAY,false));
+        if(!single)panel.addView(a.text(a.s("Repeated runs count separately. Open Photos to inspect individual records.","重复分析分别计数。打开照片可查看单条记录。"),13,GRAY,false));
+        for(Profile.Pass pass:Profile.TRAITS)bars(panel,a.passName(pass),data.counts.get(pass),n);
+        if(!single)bars(panel,a.s("Spikelets per photo","每张照片的小穗数"),Distribution.histogram(data.perPhoto),data.perPhoto.size());
+        bars(panel,a.s("Mask area (px²)","掩膜面积 (px²)"),Distribution.histogram(data.areas),n);
+        panel.addView(a.text(a.s("Pixel areas depend on framing and resolution. Health describes visible stress only.","像素面积受取景和分辨率影响。健康状态仅描述可见的胁迫表现。"),13,GRAY,false));
     }
     void bars(LinearLayout panel,String name,Map<String,Integer> bins,int total) {
         heading(panel,name);
@@ -454,7 +453,7 @@ final class Review {
             int n=e.getValue();
             String key=e.getKey();
             LinearLayout label=a.row();
-            a.flex(label,a.text(Profile.shortName(key),14,INK,false));
+            a.flex(label,a.text(a.traitName(key),14,INK,false));
             label.addView(a.text(String.format(Locale.US,"%d    %.1f%%",n,100.0*n/total),13,INK,true));
             card.addView(label);
             ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);

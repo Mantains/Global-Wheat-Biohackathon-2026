@@ -1,6 +1,6 @@
 # WheatField for Android
 
-WheatField 1.3 captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). See the version 1.1 [five-page model and parameter guide](WheatField-Model-Guide.docx) for the 15 gateway IDs and their outputs.
+WheatField 1.4 captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). See the version 1.1 [five-page model and parameter guide](WheatField-Model-Guide.docx) for the 15 gateway IDs and their outputs.
 
 ## Field workflow
 
@@ -11,9 +11,21 @@ WheatField 1.3 captures field photographs, queues offline work and sends normali
 5. Inspect masks, boxes and available scores. **Count spikelets** uses SPROUT 2 on an existing head photo. **Run again** creates a separate record with independent model settings. Neither changes the first result.
 6. In **Review**, choose **Wheat heads** or **Spikelets**, then **Counts** for distributions and counts by photo. Counts include repeated analyses and overlapping views. Separate repeated records before reporting plot totals.
 
+## Projects, sessions and records
+
+A **Session** groups photos from one collection visit. Select a project on Capture, then use **+ Session** to start a visit. The app remembers the active session for each project. On upgrade, earlier records stay in their original project under **Session 1**, which you can rename. Repeat analyses inherit their source session. Capture lists the active session. Queue covers every session in the project. Review lets you switch between individual sessions and **All sessions**.
+
+Open **Library** and select a project, expand a session, then choose **All records**, **Wheat heads**, **Spikelets**, **Full profile** or a custom target. The counts here are records, including pending work. Tap **Edit** beside a session to rename it or remove an empty session if the project has another one. **Manage** on Capture takes you straight to the current session’s records.
+
+Use **•••** on a record to edit notes, move it or delete it. For multiple records, choose **Select records**, check the desired entries and tap **Next**. A move keeps the photo, parameters and results together and can cross projects. Deletion requires confirmation and permanently removes the selected app copies and results. Gallery originals and independent repeat runs remain intact. Records under analysis cannot be moved or deleted.
+
+The check mark indicates a completed analysis, including a count of zero. New analyses show their completion time. **Result saved** on older records uses the result file timestamp when available. The project ZIP includes session ID, session name and completion time in UTC in records.csv. Missing completion times stay blank.
+
+**Settings** is available from every screen. English is the default. Choose Simplified Chinese or follow the system language (Chinese for zh locales, English otherwise). Project names, notes, API prompts and raw results retain their original text. You can also change the record order, mask highlighting, dense overlay labels and global upload pause. Changing display settings never queues analysis. A key changed from Review requires a manual resume in Queue.
+
 ## Full profile for one ear per image
 
-On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and analyze the same stored JPEG. In **Capture**, use **Run full profile on saved photos** to queue multiple records. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
+On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and analyze the same stored JPEG. In **Capture**, use **Batch profile** to queue multiple records. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
 
 Each photo makes eight sequential requests to the team gateway. The queue saves each successful JSON response before the next request. Retry resumes at the first missing pass. Pausing takes effect between requests. A completed profile needs all eight responses, including valid empty responses. The raw layers can be viewed offline.
 
@@ -47,7 +59,7 @@ For each of four traits the app intersects an instance mask with every class mas
 
 The project ZIP adds **spikelets.csv** with one row per instance, box dimensions, area, width/height ratio, score, trait labels and individual coverage fractions. Join to records.csv on photo_id = id. **profiles/{id}/** contains raw JSON for each pass, including compressed masks and boxes, and a summary.json with prompts and local results. Incomplete runs export available passes without adding observations to the review distributions. The ZIP always exports the project, even when Review is filtered.
 
-## Models and Pro mode
+## Models and parameters
 
 | Capture model | Controls | Limits |
 | --- | --- | --- |
@@ -55,11 +67,11 @@ The project ZIP adds **spikelets.csv** with one row per instance, box dimensions
 | SAM 3.1 | Prompt, threshold, input size, optional example boxes and points on reruns | Default app threshold 0.31, size 1008 px. |
 | WeVisOne | Prompt, maximum instances | Default 64, range 1–100. No scores. |
 
-Use the **Model** picker on Capture. **Pro mode** saves numeric settings per model. The selected target carries across models. A record retains the exact request parameters used at intake, including when retried. Example coordinates use the saved JPEG, with origin at the top left. Use one JSON array for each field, such as `[[20,40,30,50,1]]` for boxes or `[[35,60,1]]` for points. Label 1 indicates a positive example and 0 a negative one.
+Use the **Model** picker on Capture. **Parameters** opens the editable controls directly and saves numeric settings per model. The Full profile preset lists its eight fixed prompts. The selected target carries across models. A record retains the exact request parameters used at intake, including when retried. Example coordinates use the saved JPEG, with origin at the top left. Use one JSON array for each field, such as `[[20,40,30,50,1]]` for boxes or `[[35,60,1]]` for points. Label 1 indicates a positive example and 0 a negative one.
 
 ## Export and privacy
 
-**Export ZIP** includes project records in records.csv, instance coordinates and scores in objects.csv, and photos/{id}.jpg with the matching raw result JSON when available. The target and parameters_json columns identify each analysis. Version 1.1 uses instances in place of the earlier heads column. Boxes use [x,y,width,height]. COCO RLE size is [height,width] and runs traverse columns.
+**Export project** includes project records in records.csv, instance coordinates and scores in objects.csv, and photos/{id}.jpg with the matching raw result JSON when available. The target and parameters_json columns identify each analysis. Version 1.1 uses instances in place of the earlier heads column. Boxes use [x,y,width,height]. COCO RLE size is [height,width] and runs traverse columns.
 
 Only upload photographs approved for sharing. Export before uninstalling or clearing app data. Neither the APK nor the exports contain the team key.
 

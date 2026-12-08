@@ -43,7 +43,7 @@ public class ContractTest {
     }
     @Test public void zipPreservesRawAndEscapesCsv() throws Exception {
         File jpg=File.createTempFile("wheat",".jpg");
-        Store.Photo p=new Store.Photo(21,8,0,jpg,4,3,"done","","=a,\"b\"",1,Gateway.SPROUT,"{}");
+        Store.Photo p=new Store.Photo(21,8,0,jpg,4,3,"done","","=a,\"b\"",1,Gateway.SPROUT,"{}",3,"Plot A",1000);
         Files.write(p.result().toPath(),JSON.getBytes());
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         try {
@@ -54,6 +54,7 @@ public class ContractTest {
             assertEquals(4,entries.size());
             assertEquals(JSON,entries.get("photos/21.json"));
             assertTrue(entries.get("records.csv").contains("\"'=a,\"\"b\"\"\""));
+            assertTrue(entries.get("records.csv").contains(",3,\"Plot A\",1970-01-01T00:00:01Z"));
             assertTrue(entries.get("objects.csv").contains("21,0,1.0,0.0,2.0,3.0,0.97,4.0"));
         } finally { jpg.delete();p.result().delete(); }
     }

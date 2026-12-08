@@ -22,9 +22,9 @@ final class DetectionList {
     DetectionList(MainActivity a,Photo p) {
         this.a=a;photo=p;full=p.full();generation=a.generation;
         LinearLayout tools=a.row();
-        a.flex(tools,a.text("Tap a row for details",13,GRAY,false));
+        a.flex(tools,a.text(a.s("Tap a row for details","点击条目查看详情"),13,GRAY,false));
         focus=new CheckBox(a);
-        focus.setText(R.string.focus_mask);focus.setTextColor(GREEN);focus.setTextSize(13);
+        focus.setText(a.s(a.getString(R.string.focus_mask),"突出掩膜"));focus.setTextColor(GREEN);focus.setTextSize(13);
         focus.setChecked(a.review.focusMasks);focus.setEnabled(false);
         focus.setOnCheckedChangeListener((v,on)->{
             a.review.focusMasks=on;
@@ -32,7 +32,7 @@ final class DetectionList {
         });
         tools.addView(focus);a.block(tools,6);
         panel=a.column();a.block(panel,4);
-        panel.addView(a.text("Reading saved detections…",14,GRAY,false));
+        panel.addView(a.text(a.s("Reading saved detections…","正在读取检测结果…"),14,GRAY,false));
         io.execute(this::load);
     }
     private BitSet terminal() {
@@ -76,7 +76,7 @@ final class DetectionList {
                 for(Preview row:rows)card(source,row);
                 focus.setEnabled(source!=null && rows.stream().anyMatch(r->r.mask()!=null));
                 if(!full && photo.options().group().equals(Review.SPIKE))
-                    panel.addView(a.text("No saved trait labels for this count. Full profile is available in Capture.",13,GRAY,false));
+                    panel.addView(a.text(a.s("No saved trait labels for this count. Full profile is available in Capture.","此计数没有性状标签，可在采集页使用综合分析。"),13,GRAY,false));
             });
         }catch(Exception e){a.review.unavailable(panel,generation);}
     }
@@ -92,17 +92,17 @@ final class DetectionList {
     }
     private void trait(LinearLayout info,JSONObject item,Profile.Pass pass) {
         String key=item.optString(pass.id(),Profile.UNKNOWN);
-        String label=Profile.shortName(key);
+        String label=a.traitName(key);
         if(pass==Profile.Pass.SPOTS) {
-            if(key.equals(pass.classes[0]))label="Present";
-            if(key.equals(pass.classes[1]))label="Other";
+            if(key.equals(pass.classes[0]))label=a.s("Present","有");
+            if(key.equals(pass.classes[1]))label=a.s("Other","其他");
         }
         boolean muted=key.equals(Profile.UNKNOWN)||key.isEmpty();
         boolean warn=key.startsWith("stressed")||key.startsWith("underdeveloped")||key.startsWith("bleached")||key.startsWith("brown");
         boolean dark=key.startsWith("black");
         int ink=muted?GRAY:dark?0xff79375c:warn?0xff8d4616:GREEN;
         int fill=muted?PAPER:dark?0xfff9e6ef:warn?0xffffeedc:MINT;
-        tag(info,pass.title,label,ink,fill);
+        tag(info,a.passName(pass),label,ink,fill);
     }
     private void card(Bitmap source,Preview row) {
         JSONObject item=row.item();
@@ -117,7 +117,7 @@ final class DetectionList {
             crops.add(crop);preview=crop;
             preview.setContentDescription(title+" crop");
         } else {
-            TextView missing=a.text("No preview",12,GRAY,false);missing.setGravity(Gravity.CENTER);preview=missing;
+            TextView missing=a.text(a.s("No preview","无预览"),12,GRAY,false);missing.setGravity(Gravity.CENTER);preview=missing;
         }
         a.round(preview,0xffedf0e9,10);
         card.addView(preview,a.dp(width),a.dp(full?170:105));a.gap(card,12);
@@ -127,7 +127,7 @@ final class DetectionList {
         info.addView(a.text(a.review.measure(item),12,GRAY,false));a.gap(info,7);
         if(full) {
             for(Profile.Pass pass:Profile.TRAITS)trait(info,item,pass);
-            tag(info,"Tip overlap¹",row.tip(),GRAY,PAPER);
+            tag(info,a.s("Tip overlap¹","顶端重叠率¹"),row.tip().equals("Unavailable")?a.s("Unavailable","不可用"):row.tip(),GRAY,PAPER);
         }
         if(row.raw()!=null) {
             String category=row.raw().isNull("category")?"":row.raw().optString("category");
