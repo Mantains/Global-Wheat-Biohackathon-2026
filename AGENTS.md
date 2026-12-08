@@ -1,71 +1,47 @@
-# AGENTS.md
+# WheatField working agreements
 
-Guidance for coding agents working in this repository for the Global
-Wheat track of the 5th BioHackathon Germany. 
+These instructions apply to human contributors and coding agents on the Android track. Read [the event contribution rules](docs/CONTRIBUTING.md) as well. The original [Renku instructions](docs/renku-agents.md) apply to the Python environment, examples and gateway experiments. Keep the event's security and human review requirements in both tracks.
 
-## Environment
+## Mission and decision rules
 
-- Renku builds the session image from `project.toml` and `pyproject.toml`/`uv.lock`. `project.toml` installs the `pi`, `claude` and `codex` CLIs.
-  `pyproject.toml` provides Python 3.12 with PyTorch, `transformers`, `datasets` and Streamlit.
-- Everything needed is already installed. NEVER edit `project.toml`, `pyproject.toml`, `uv.lock` or
-  `.venv/` unless the user asks. Changes there only apply once the session is rebuilt.
-- GPUs depend on the session's resource class. Check `torch.cuda.is_available()` and fall back to
-  `cpu` instead of assuming `cuda`.
-- Files that aren't pushed to git are **lost** when the session is shut down. **Do not** write to a data connector.
+Help a field researcher take an image offline, choose the intended analysis, recover from an interrupted upload, inspect the saved result and export it with enough context to reproduce the request. The Android team owns that workflow. Gateway operators own inference, model training and class definitions.
 
-## Repository layout
+Prioritize loss of data or unintended uploads first, then incorrect measurements or broken recovery, then friction during capture and review. For a proposed change, name the affected user, expected outcome and a reproducible acceptance test. Record one accountable owner and a reviewer on the issue. Move work through **Proposed → Ready → In progress → Review → Verified**. Link the PR and test evidence before closing.
 
-| Path | Purpose |
-|---|---|
-| `README.md` | Hackathon overview  |
-| `LICENSE` | Repository license |
-| `docs/CONTRIBUTING.md` | Contribution rules, AI policy, liability disclaimer |
-| `examples/` | a Streamlit app and Jupyter notebooks that load Global Wheat data, run HuggingFace models and call the external API; plus a small sample dataset and demo GIFs |
-| `project.toml`, `pyproject.toml`, `uv.lock` | Renku session image and Python environment (see Environment) |
-| `.githooks/pre-commit` | Blocks commits that contain secrets, tokens or credential files |
-| `init.d/install-git-hooks.sh` | Runs at Renku session start; links `.githooks/pre-commit` into each repo |
+| Proposed next work | Done when |
+| --- | --- |
+| P0 · Protect field records on upgrades | A populated previous schema upgrades with intact links, requests and files. A failed migration leaves the original data recoverable. |
+| P1 · Exercise offline recovery | A synthetic interrupted profile resumes at the first missing pass. Review performs zero requests and creates no crop files. |
+| P1 · Check export integrity | A fixture with repeats, zero detections and mixed models round-trips through ZIP and CSV with correct record IDs, dimensions and parameters. |
+| P2 · Reduce UI coupling | Extract one screen at a time from MainActivity with navigation and selection checks in both languages. |
 
-## Workflow 1: Renku only (default)
+These are proposed priorities. Use the issue tracker for assignment and status. Revisit priorities after field feedback.
 
-- **Dataset:** the GWHS dataset, available via HuggingFace (will be published soon) from [the GlobalWheat HF account](https://huggingface.co/GlobalWheat).
-- **Models:** available from HuggingFace, loaded with `transformers`. 
-- **Public sample images:** `https://data.global-wheat.com/{gwhd,gwfss}/images/00000000.{jpg,png}`.
+## Stack and boundaries
 
-## Serving web apps from a session
+- Native Android, Java 17 and framework Views. Use the checked-in Gradle Wrapper, Android Gradle Plugin and SDK settings in [app/build.gradle](android/app/build.gradle).
+- SQLiteOpenHelper for records, app-private JPEG and JSON files, AndroidX WorkManager for uploads, Android Keystore for credentials. HTTP and JSON contracts live in Gateway, Parameters and Prediction. See [architecture](android/docs/architecture.md).
+- Keep UI code focused on rendering and intent handling. Put record invariants and atomic writes in Store. Keep model-specific parsing, geometry and statistics testable without an Activity. Prefer small, independent extractions over unrelated rewrites.
+- Use four spaces, descriptive Java names and UTF-8. Keep diffs focused. Explain coordinate systems, state transitions and non-obvious constraints. Avoid formatting unrelated code. Discuss new dependencies, storage formats or platform requirements in the PR.
+- English is the default UI. Supply Simplified Chinese through the existing localization path. Use consistent units and accessible labels, 48 dp touch targets and text in addition to status colors. Check large text and narrow screens.
 
-The session sits behind Renku's proxy - the session ID. It can be bound to localhost `127.0.0.1` and base path can be retrieved with
-`$RENKU_BASE_URL_PATH`. Example for Streamlit:
+## Product invariants
 
-```sh
---server.baseUrlPath="${RENKU_BASE_URL_PATH%/}/proxy/absolute/8501"
-```
+1. Preserve project → session → record identity, image dimensions, model, parameters and timestamps. Separate reruns keep the original result. Reject stale or active batch edits atomically.
+2. Respect upload preferences and the scope of manual requests. Saving edits cannot enqueue a job. Review reads local data only. Crop previews stay in memory.
+3. Treat each model's missing scores, empty results and instance limits explicitly. Keep raw outputs traceable. Describe screening labels as predictions. Avoid diagnostic claims.
+4. Keep secrets, signing material, private photos, raw responses, local databases, screenshots and APKs out of Git. Never inspect, print or commit credentials. Use synthetic fixtures. Live uploads need approved data and authorization.
+5. Keep application ID, signing identity and migrations compatible. Never uninstall or clear a participant's app to fix an upgrade. Document recovery before changing persistent formats.
 
-The app then opens at `https://<session host>${RENKU_BASE_URL_PATH%/}/proxy/absolute/8501/`.
-The user may then stop it at will with Ctrl+C.
+## Development and review
 
-## Workflow 2: the collaborator's API (optional, external)
+- Start from `android/wheatfield`. Use a short-lived `feat/<topic>`, `fix/<topic>` or `chore/<topic>` branch. Target the Android integration branch in the PR. Leave the event's `main` branch and Renku configuration alone for Android work.
+- Enable the [repository hooks](.githooks/pre-commit) with `git config core.hooksPath .githooks`. Never bypass them. Agents must have explicit authorization to commit or publish. Human contributors own and review generated code.
+- Before review, run [the build checks](android/README.md), include a regression test for behavior changes, and report any skipped checks. For UI changes include sanitized evidence. For persistence changes include migration, rollback and export impact. For gateway changes include a synthetic contract example.
+- Keep the field guide and Unreleased notes current. Follow the [release checklist](android/docs/releases.md) for a distributed build. Tag the reviewed commit once. Keep artifacts outside the source tree.
 
-- Dr. Hanzhou Wang built a gateway for this event:
-  <https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway>. Participant docs
-  are at <https://docs.global-wheat.com>. It works both on Renku and on the participant's own machine.
-- The base URL is `https://api.global-wheat.com`. `/health`, `/docs` and `/openapi.json` are public.
-  Every other path needs the request header `X-API-Key: <team token>`. Participants receive tokens on (or
-  before) December 7.
-- The dataset ids are `gwhd`, `gwfss`, `gwhs-temp` (a development sample) and `gwhs` once it is
-  released. Image bytes are served from `data.global-wheat.com`.
-- Read the key from the environment (`GLOBAL_WHEAT_API_KEY`). If it's not in the environment, prompt the user:
-it should be available as an envvar via Renku (Session -> Secrets) or on their own machine.
-  **NEVER** hard-code, print, log or commit this or any other secret key.
+## Code of conduct
 
-> **Disclaimer:** SDSC does not maintain the API gateway, its clients or its documentation. The SDSC and the maintainers of this repository accept **no
-> responsibility** for any damage, data loss, credential leakage or security incident caused by
-> using it or by irresponsible use of AI agents. Review anything you take from it. When unsure, use Workflow 1.
+Use respectful, inclusive language. Address the behavior or evidence under review. Credit contributors and data providers. Make room for colleagues across languages and time zones by summarizing decisions in writing. Harassment, discrimination, intimidation, retaliation and exposing private information are unacceptable.
 
-## Rules
-
-- Follow the [SDSC LLM-assistant guidelines](https://swissdatasciencecenter.github.io/best-practice-documentation/docs/chapters/security/llm-assistant/)
-  and `docs/CONTRIBUTING.md`. 
-- **Do not** read, print or commit secrets: API keys, HuggingFace tokens, `.env` files, agent credentials.
-- Don't commit or push unless deliberately asked. A human should review every change.
-- Don't add large files to git (images, weights, datasets). 
-- Oblige by the githooks preconfigured in this repository. Never skip them.
+Report concerns privately to a repository maintainer or the event organizers. If a maintainer is involved, contact another maintainer or an organizer. Share only necessary details. The recipient should acknowledge the report, protect confidentiality, avoid conflicts of interest and agree on follow-up with the reporter. Maintainers may pause a discussion or restrict participation to protect contributors. Never post a private incident or exposed key in a public issue.

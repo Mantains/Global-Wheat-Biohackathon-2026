@@ -1,0 +1,46 @@
+# WheatField Android history
+
+Build numbers come from the APK manifest. Historical links point to source commits on the Android branch. Versions before 1.3.1 retain their original two-part names. These are development builds for field evaluation.
+
+## Unreleased
+
+## 1.6.2 (build 10)
+
+- Settings displays the packaged version and build code. Build metadata and this history are checked together.
+- Add a repeatable debug packaging task, contributor checks and separate field and development guides. No database or gateway changes.
+
+## 1.6.1 (build 9)
+
+[fcf0a00](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/fcf0a00faac94c2d2e6d2f50deee562a5302564c) — Edit a queued record or multiple records before upload.
+
+## 1.6.0 (build 8)
+
+[8981f7d](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/8981f7d0a2a325087be1942c9c7abc9b4b952576) — Improve Capture, Review and Library navigation and selection feedback.
+
+## 1.5.0 (build 7)
+
+[870fbf5](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/870fbf50ca025157e318accee76166257c0dbfd5) — Move records across projects, delete projects and control automatic uploads.
+
+## 1.4.0 (build 6)
+
+[1ba9705](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/1ba970587edf3be4da5541ce3aa33458335b60c8) — Add sessions, result groups, record management and English/Chinese settings.
+
+## 1.3.1 (build 5)
+
+[1e6138a](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/1e6138a8c9062219df5782a8e4f18fd43e530d07) — Show in-memory crops and trait labels.
+
+## 1.3 (build 4)
+
+[853fa43](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/853fa43e4f940ebe5d052c37617f9fa119a059a1) — Make Review local and add direct navigation between result levels.
+
+## 1.2 (build 3)
+
+[e8b393f](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/e8b393fbb8da8fa24365a1aed737113abe6a9f88) — Add multi-pass profiles and multi-photo review.
+
+## 1.1 (build 2)
+
+[ee8d843](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/ee8d843596e1cad7d29f75727c70585cffcb0001) — Add English controls, spikelet counts and gateway parameters.
+
+## 1.0 (build 1)
+
+[0770912](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/commit/07709125ab4ffdb0c3b8ed807288b2e01e425601) — Capture, queue, segment and export wheat head records.

@@ -1,0 +1,27 @@
+name: WheatField Android
+on:
+  pull_request:
+    branches: [android/wheatfield, main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  push:
+    branches: [android/wheatfield]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify metadata, test, lint and package
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          ./gradlew --no-daemon :app:verifyVersion :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:stageDebug

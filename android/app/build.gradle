@@ -1,6 +1,10 @@
 plugins { id 'com.android.application' version '8.9.2' }
 
+def releaseInfo = new Properties()
+rootProject.file('version.properties').withInputStream { releaseInfo.load(it) }
+
 android {
+    buildFeatures { buildConfig = true }
     namespace 'org.globalwheat.field'
     compileSdk 35
     defaultConfig {
@@ -8,8 +12,8 @@ android {
         testInstrumentationRunner 'org.globalwheat.field.LibraryChecks'
         minSdk 28
         targetSdk 35
-        versionCode 9
-        versionName '1.6.1'
+        versionCode releaseInfo.getProperty('versionCode').toInteger()
+        versionName releaseInfo.getProperty('versionName')
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -20,4 +24,39 @@ dependencies {
     implementation 'androidx.work:work-runtime:2.10.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+}
+
+// Validate release metadata without a Git checkout, network access or credentials.
+def changelog = rootProject.file('CHANGELOG.md')
+tasks.register('verifyVersion') {
+    inputs.files(rootProject.file('version.properties'), changelog)
+    doLast {
+        def version = releaseInfo.getProperty('versionName')
+        def code = releaseInfo.getProperty('versionCode').toInteger()
+        def entries = changelog.readLines('UTF-8').findAll { it.startsWith('## ') && it != '## Unreleased' }
+        if (!(version ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || !entries || entries.first() != "## ${version} (build ${code})") {
+            throw new GradleException('Align version.properties and the latest CHANGELOG.md heading.')
+        }
+        def seen = [] as Set
+        int previous = Integer.MAX_VALUE
+        entries.each { line ->
+            def match = line =~ /^## ([0-9]+\.[0-9]+(?:\.[0-9]+)?) \(build ([0-9]+)\)$/
+            if (!match.matches() || !seen.add(match.group(1))) {
+                throw new GradleException("Malformed or duplicate release heading: ${line}")
+            }
+            int current = match.group(2).toInteger()
+            if (current < 1 || current >= previous) {
+                throw new GradleException("Build codes must increase with each release: ${line}")
+            }
+            previous = current
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn 'verifyVersion' }
+
+tasks.register('stageDebug', Copy) {
+    dependsOn 'assembleDebug'
+    from(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk'))
+    into(layout.buildDirectory.dir('distributions'))
+    rename { "WheatField-${releaseInfo.versionName}-${releaseInfo.versionCode}-debug.apk" }
 }

@@ -804,7 +804,7 @@ public class MainActivity extends Activity {
         panel.addView(key);
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
         if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
-        gap(panel,12);panel.addView(text("WheatField  1.6.1",14,GRAY,false));
+        gap(panel,12);panel.addView(text("WheatField  "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")",14,GRAY,false));
         ScrollView wrap=new ScrollView(this);wrap.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(s("Settings","设置")).setView(wrap)
             .setNegativeButton(s("Cancel","取消"),null)

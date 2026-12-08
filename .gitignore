@@ -3,3 +3,23 @@ images/
 .venv/
 __pycache__/
 *-checkpoint.*
+
+# Local credentials, toolchains and field artifacts
+.env
+.env.*
+!.env.example
+secrets.txt
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+*.apks
+*.db
+*.db-wal
+*.db-shm
+/.tools/
+/artifacts/
+/archive/
+/android/artifacts/
+/android/exports/
