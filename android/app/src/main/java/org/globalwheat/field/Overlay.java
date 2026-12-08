@@ -9,26 +9,42 @@ import java.util.*;
 final class Overlay extends View {
     private static final int[] COLORS = {0xff63ffb7,0xffffd559,0xff55dafa,0xffff9981,0xffd0acff};
     final Bitmap photo, masks;
+    private final Map<Integer,Integer> palette;
+    static int traitColor(String name) {
+        switch(name) {
+            case "stressed wheat spikelet":
+            case "underdeveloped wheat spikelet": return 0xffffa361;
+            case "black spotted wheat spikelet": return 0xffe6a2ff;
+            case "blackened wheat spikelet": return 0xffff7e8e;
+            case "bleached wheat spikelet": return 0xffffe898;
+            case "brown wheat spikelet": return 0xffeda576;
+            case "terminal wheat spikelet": return 0xff66dfff;
+            case "other wheat spikelet": return 0xffbed9d5;
+            default: return 0xff63ffb7;
+        }
+    }
     private final Rect frame;
     final Prediction data;
-    boolean mask = true, box = true, score = true;
+    boolean mask = true, box = true, score = true, showIds;
     private float zoom=1, dx, dy, lastX, lastY;
     private final ScaleGestureDetector pinch;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-    static Bitmap renderMasks(int w, int h, Prediction data) {
+    static Bitmap renderMasks(int w, int h, Prediction data,Map<Integer,Integer> palette) {
         int[] pixels = new int[w*h];
         for (Prediction.Head item : data.heads) {
             if (item.mask()!=null)
-                Prediction.decode(item.mask(),w,h,pixels,color(item) & 0x80ffffff);
+                Prediction.decode(item.mask(),w,h,pixels,color(item,palette) & 0x80ffffff);
         }
         return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
     }
-    private static int color(Prediction.Head head) {
+    static int color(Prediction.Head head,Map<Integer,Integer> palette) {
+        if(palette.containsKey(head.idx()))return palette.get(head.idx());
         return COLORS[Math.floorMod(head.idx(),COLORS.length)];
     }
-    Overlay(Context c, Bitmap photo, Bitmap masks, Prediction data) {
+    Overlay(Context c, Bitmap photo, Bitmap masks, Prediction data,Map<Integer,Integer> palette) {
         super(c);
+        this.palette=palette;
         this.photo=photo;
         frame=new Rect(0,0,photo.getWidth(),photo.getHeight());
         this.masks=masks;
@@ -78,13 +94,13 @@ final class Overlay extends View {
         pen.setStrokeWidth(1.4f*dp);
         for(Prediction.Head head:data.heads) {
             float x=head.x(), y=head.y();
-            pen.setColor(color(head));
+            pen.setColor(color(head,palette));
             if(box) {
                 pen.setStyle(Paint.Style.STROKE);
                 canvas.drawRect(x,y,x+head.w(),y+head.h(),pen);
             }
             if(score && head.score()!=null) {
-                String label=String.format(Locale.US,"%.0f%%",head.score()*100);
+                String label=(showIds?"#"+head.idx()+" ":"")+String.format(Locale.US,"%.0f%%",head.score()*100);
                 pen.setStyle(Paint.Style.FILL);
                 float bottom=Math.max(15*dp,y);
                 x=Math.max(0,Math.min(x,photo.getWidth()-pen.measureText(label)-6*dp));

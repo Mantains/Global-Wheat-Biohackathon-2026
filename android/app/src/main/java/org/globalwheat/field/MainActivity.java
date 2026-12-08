@@ -13,8 +13,6 @@ import android.widget.*;
 import androidx.core.content.FileProvider;
 import androidx.core.view.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
@@ -35,13 +33,23 @@ public class MainActivity extends Activity {
     ScrollView scroll;
     long project, detail, pendingProject;
     String cameraPath, pendingModel, pendingOptions;
-    int tab, limit=30, generation;
+    int tab, limit=30;
+    volatile int generation;
+    final Review review=new Review(this);
+    Profile.Pass layer=Profile.Pass.SPIKELETS;
+    int highlight=-1;
+    long layerRecord=-1;
     List<Photo> photos=Collections.emptyList();
     String lastStatus="", statsTarget="";
     final Runnable tick=new Runnable() {
         public void run() {
             List<Photo> current=db.photos(project);
-            if(!current.equals(photos) || !lastStatus.equals(status())) draw(true);
+            if(!current.equals(photos) || !lastStatus.equals(status())) {
+                // A background pass on another photo must not reset the current zoom or layer.
+                if(detail!=0 && photos.stream().anyMatch(p->p.id()==detail && p.done())
+                        && current.stream().anyMatch(p->p.id()==detail && p.done()))photos=current;
+                else draw(true);
+            }
             handler.postDelayed(this,1800);
         }
     };
@@ -183,11 +191,11 @@ public class MainActivity extends Activity {
             block(projectBar,6);
             if(tab==0) home();
             if(tab==1) queue();
-            if(tab==2) stats();
+            if(tab==2) review.project();
             LinearLayout nav=row();
             nav.setBackgroundColor(WHITE);
             pad(nav,12,8);
-            String[] tabs={"Capture","Queue","Summary"};
+            String[] tabs={"Capture","Queue","Review"};
             for(int i=0;i<tabs.length;i++) {
                 int index=i;
                 flex(nav,button(tabs[i],tab==i?GREEN:GRAY,tab==i?MINT:WHITE,()->{
@@ -216,25 +224,34 @@ public class MainActivity extends Activity {
         hero.addView(buttons);
         block(hero,12);
         LinearLayout targets=row();
-        String selected=current(model()).group();
+        boolean full=prefs.getBoolean("full",false);
+        String selected=full?"full":current(model()).group();
         for(String target:new String[]{"wheat head","wheat spikelet"}) {
             boolean active=target.equals(selected);
             if(targets.getChildCount()>0)gap(targets,8);
             flex(targets,button(target.equals("wheat head")?"Wheat heads":"Spikelets",
                     active?WHITE:GREEN,active?DEEP:WHITE,()->{
-                prefs.edit().putString("target",target).apply();
+                prefs.edit().putBoolean("full",false).putString("target",target).apply();
                 draw(true);
             }));
         }
         block(targets,14);
-        if(selected.equals("wheat spikelet"))
-            block(text("Photograph one ear close up. Keep all visible spikelets in focus.",13,GRAY,false),6);
-        LinearLayout models=row();
-        flex(models,button("Model   /   "+Parameters.title(model())+"  ▾",GREEN,WHITE,()->choose(null)));
-        gap(models,8);
-        models.addView(button(pro()?"Pro mode  •":"Pro mode",pro()?WHITE:GREEN,pro()?GREEN:MINT,()->configure(model(),null)));
-        block(models,12);
-        block(text(current(model()).summary()+(model().equals(Gateway.WEVIS)?"  /  no scores":""),13,GRAY,false),7);
+        block(button(full?"✓  Full profile   /   SPROUT 2":"Full profile   /   8 passes",full?INK:GREEN,full?GOLD:WHITE,()->{
+            prefs.edit().putBoolean("full",!full).apply();
+            draw(true);
+        }),8);
+        if(full) {
+            block(text("One ear per photo. Eight requests per image cover spikelets, development, health, symptoms, black spots, peduncle, heads and experimental tip masks.",13,GRAY,false),8);
+        } else {
+            if(selected.equals("wheat spikelet"))
+                block(text("Photograph one ear close up. Keep all visible spikelets in focus.",13,GRAY,false),6);
+            LinearLayout models=row();
+            flex(models,button("Model   /   "+Parameters.title(model())+"  ▾",GREEN,WHITE,()->choose(null)));
+            gap(models,8);
+            models.addView(button(pro()?"Pro mode  •":"Pro mode",pro()?WHITE:GREEN,pro()?GREEN:MINT,()->configure(model(),null)));
+            block(models,12);
+            block(text(current(model()).summary()+(model().equals(Gateway.WEVIS)?"  /  no scores":""),13,GRAY,false),7);
+        }
         if(!prefs.contains("secret")) block(button("Add team key to start uploading  ›",GREEN,MINT,this::settings),12);
         block(text("Recent records",18,INK,true),22);
         records(false);
@@ -285,7 +302,7 @@ public class MainActivity extends Activity {
             if(cached!=null)thumb.setImageBitmap(cached);
             else thumbs.execute(()->{
                 BitmapFactory.Options opts=new BitmapFactory.Options();
-                opts.inSampleSize=4;
+                opts.inSampleSize=Math.max(2,Integer.highestOneBit(Math.max(p.w(),p.h())/120));
                 Bitmap bmp=BitmapFactory.decodeFile(p.file().getPath(),opts);
                 if(bmp!=null) {
                     cache.put(p.id(),bmp);
@@ -299,8 +316,8 @@ public class MainActivity extends Activity {
             name.setEllipsize(TextUtils.TruncateAt.END);
             info.addView(name);
             gap(info,4);
-            info.addView(text(date(p)+"   "+Parameters.title(p.model()),12,GRAY,false));
-            if(!p.error().isEmpty())info.addView(text(p.error(),12,RED,false));
+            info.addView(text(date(p)+"   "+(p.full()?"Full profile":Parameters.title(p.model())),12,GRAY,false));
+            if(!p.error().isEmpty())info.addView(text(p.error(),12,p.state().equals("active")?GREEN:RED,false));
             flex(card,info);
             TextView badge=text(label(p),13,p.state().equals("failed")?RED:GREEN,true);
             round(badge,p.done()?MINT:PAPER,10);
@@ -357,6 +374,23 @@ public class MainActivity extends Activity {
         block(text(title()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
         block(text(label(p)+"    "+p.model(),20,INK,true),8);
         block(text(p.options().summary(),14,GRAY,false),4);
+        if(layerRecord!=p.id()){layerRecord=p.id();layer=Profile.Pass.SPIKELETS;highlight=-1;}
+        boolean profile=p.full() && p.done();
+        Profile.Pass shown=profile?layer:Profile.Pass.SPIKELETS;
+        int focus=highlight;
+        if(profile) {
+            block(button("Layer   /   "+shown.title+"  ▾",GREEN,MINT,()->{
+                Profile.Pass[] passes=Profile.Pass.values();
+                String[] labels=new String[passes.length];
+                for(int i=0;i<passes.length;i++)labels[i]=passes[i].title;
+                new AlertDialog.Builder(this).setTitle("Inspect raw masks").setItems(labels,(d,i)->{
+                    layer=passes[i];highlight=-1;draw(false);
+                }).show();
+            }),10);
+            if(focus>=0)block(button("Spikelet #"+focus+"   /   Show all",INK,GOLD,()->{highlight=-1;draw(false);}),6);
+            if(shown==Profile.Pass.TERMINAL || shown==Profile.Pass.HEADS)
+                block(text("Exploratory layer. Excluded from spikelet statistics.",13,RED,true),8);
+        }
         FrameLayout frame=new FrameLayout(this);
         frame.setBackgroundColor(DEEP);
         block(frame,12);
@@ -370,12 +404,24 @@ public class MainActivity extends Activity {
             try {
                 Bitmap bmp=BitmapFactory.decodeFile(p.file().getPath());
                 if(bmp==null) throw new IOException();
-                Prediction data=p.done()?new Prediction(new String(Files.readAllBytes(p.result().toPath()),
-                        StandardCharsets.UTF_8),p.w(),p.h()):null;
-                Bitmap masks=data==null?null:Overlay.renderMasks(p.w(),p.h(),data);
+                String raw=p.done()?Profile.read(shown.file(p.result())):null;
+                Prediction data=raw==null?null:new Prediction(raw,p.w(),p.h());
+                if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
+                List<String> legend=new ArrayList<>();
+                Map<Integer,Integer> palette=new HashMap<>();
+                if(profile && shown.model().equals("sprout2-semantic")) {
+                    org.json.JSONArray objects=new org.json.JSONObject(raw).getJSONArray("objects");
+                    for(int i=0;i<objects.length();i++) {
+                        String category=objects.getJSONObject(i).optString("category","Mask");
+                        legend.add(category);
+                        palette.put(data.heads.get(i).idx(),Overlay.traitColor(category));
+                    }
+                }
+                Bitmap masks=data==null?null:Overlay.renderMasks(p.w(),p.h(),data,palette);
                 runOnUiThread(()->{
                     if(pass!=generation || isDestroyed())return;
-                    Overlay overlay=new Overlay(this,bmp,masks,data);
+                    Overlay overlay=new Overlay(this,bmp,masks,data,palette);
+                    overlay.showIds=profile && shown==Profile.Pass.SPIKELETS;
                     frame.addView(overlay,MATCH_PARENT,MATCH_PARENT);
                     if(data==null)return;
                     String[] names={"Mask","Boxes","Score"};
@@ -396,11 +442,19 @@ public class MainActivity extends Activity {
                         });
                         flex(layers,check);
                     }
-                    extra.addView(text(p.heads()==0?"No matches. Try a different model or target.":"Pinch to zoom. Drag to inspect details.",13,GRAY,false));
+                    if(!legend.isEmpty()) {
+                        LinearLayout key=column();round(key,DEEP,12);pad(key,12,8);
+                        for(int i=0;i<legend.size();i++)key.addView(text("●  "+legend.get(i),14,Overlay.color(data.heads.get(i),palette),true));
+                        extra.addView(key);
+                    }
+                    extra.addView(text(data.heads.isEmpty()?"No matches. Try a different model or target.":"Pinch to zoom. Drag to inspect details.",13,GRAY,false));
                     if(!data.warnings.isEmpty())extra.addView(text(data.warnings,13,RED,false));
                 });
             } catch(Exception e) { runOnUiThread(()->toast("Could not display this photo or result.")); }
         });
+        if(profile)review.load(Collections.singletonList(p),true);
+        if(!p.full() && !p.state().equals("active"))
+            block(button("Run full profile   /   8 passes",WHITE,GREEN,()->rerun(p,Parameters.profile())),12);
         if(p.done() && p.heads()>=(p.model().equals(Gateway.SPROUT)?31:p.model().equals(Gateway.WEVIS)?p.options().limit:Integer.MAX_VALUE))
             block(text("Instance limit reached. Some targets may be missing.",14,RED,true),8);
         if(p.done()) {
@@ -408,7 +462,7 @@ public class MainActivity extends Activity {
                 block(button("Count spikelets",INK,GOLD,()->rerun(p,Parameters.defaults(Gateway.SPROUT).target("wheat spikelet"))),12);
             block(button("Run again with another model or settings",WHITE,GREEN,()->choose(p)),10);
         }
-        if(!p.error().isEmpty())block(text(p.error(),14,RED,false),8);
+        if(!p.error().isEmpty())block(text(p.error(),14,p.state().equals("active")?GREEN:RED,false),8);
         if(p.state().equals("failed"))block(button("Retry upload",WHITE,GREEN,()->{
             db.state(p.id(),"waiting","",0); Upload.schedule(this);draw(false);
         }),10);
@@ -448,6 +502,7 @@ public class MainActivity extends Activity {
         }).show();
     }
     void switchTo(long id) {
+        review.clear();
         project=id;
         prefs.edit().putLong("project",id).apply();
         limit=30;tab=0;draw(false);
@@ -609,8 +664,9 @@ public class MainActivity extends Activity {
     }
     void launch(Intent intent,int code) {
         pendingProject=project;
-        pendingModel=model();
-        pendingOptions=current(pendingModel).json();
+        Parameters capture=prefs.getBoolean("full",false)?Parameters.profile():current(model());
+        pendingModel=capture.model;
+        pendingOptions=capture.json();
         try {startActivityForResult(intent,code);}
         catch(ActivityNotFoundException e) {toast("No app can perform this action.");}
     }

@@ -9,6 +9,10 @@ final class Parameters {
     static final String[] MODELS={Gateway.SPROUT,Gateway.SAM,Gateway.WEVIS};
     static final int[] SIZES={672,784,896,1008};
     final String model, prompt, boxes, points;
+    final boolean full;
+    static Parameters profile() {
+        return new Parameters(Gateway.SPROUT,"wheat spikelet",0.31,1008,64,"","",true);
+    }
     final double threshold;
     final int size, limit;
 
@@ -21,12 +25,17 @@ final class Parameters {
     static Parameters read(String model,String json) {
         try {
             JSONObject obj=new JSONObject(json);
+            if(obj.optBoolean("full_profile",false))return profile();
             return new Parameters(model,obj.optString("prompt",obj.has("boxes")||obj.has("points")?"":"wheat head"),
                     obj.optDouble("confidence_threshold",0.31),obj.optInt("imgsz",1008),
                     obj.optInt("max_instances",64),obj.optString("boxes",""),obj.optString("points",""));
         } catch(JSONException e) { throw new IllegalArgumentException("Invalid parameter data"); }
     }
     Parameters(String model,String prompt,double threshold,int size,int limit,String boxes,String points) {
+        this(model,prompt,threshold,size,limit,boxes,points,false);
+    }
+    private Parameters(String model,String prompt,double threshold,int size,int limit,String boxes,String points,boolean full) {
+        this.full=full;
         if(!Arrays.asList(MODELS).contains(model))throw new IllegalArgumentException("Unknown model");
         this.model=model;
         this.prompt=prompt.trim();
@@ -85,6 +94,7 @@ final class Parameters {
     String json() {
         try {
             JSONObject obj=new JSONObject(fields());
+            if(full)obj.put("full_profile",true);
             if(!boxes.isEmpty())obj.put("boxes",new JSONArray(boxes));
             if(!points.isEmpty())obj.put("points",new JSONArray(points));
             return obj.toString();
@@ -110,6 +120,7 @@ final class Parameters {
         return n+(n==1?" match":" matches");
     }
     String summary() {
+        if(full)return "Full profile  /  SPROUT 2  /  8 passes";
         String target=prompt.isEmpty()?"Examples only":prompt;
         if(model.equals(Gateway.SAM))return target+"  /  "+size+" px  /  ≥ "+threshold+
                 (boxes.isEmpty() && points.isEmpty()?"":"  /  examples");

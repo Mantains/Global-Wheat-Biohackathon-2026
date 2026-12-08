@@ -17,6 +17,8 @@ final class Export {
     static void write(OutputStream stream, String project, List<Store.Photo> photos) throws Exception {
         StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json\r\n");
         StringBuilder items = new StringBuilder("photo_id,idx,x,y,width,height,score,area_px\r\n");
+        StringBuilder traits=new StringBuilder(Profile.csvHeader());
+        boolean profiles=false;
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(stream))) {
             for (Store.Photo p : photos) {
                 String name = "photos/" + p.id();
@@ -27,6 +29,19 @@ final class Export {
                 zip.putNextEntry(new ZipEntry(name+".jpg"));
                 Files.copy(p.file().toPath(),zip);
                 zip.closeEntry();
+                if(p.full()) {
+                    profiles=true;
+                    String path="profiles/"+p.id()+"/";
+                    for(Profile.Pass pass:Profile.Pass.values()) {
+                        File f=pass.file(p.result());
+                        if(f.isFile())entry(zip,path+pass.id()+".json",Files.readAllBytes(f.toPath()));
+                    }
+                    if(p.done()) {
+                        String summary=Profile.read(Profile.summary(p.result()));
+                        entry(zip,path+"summary.json",summary.getBytes(StandardCharsets.UTF_8));
+                        Profile.csv(traits,p.id(),new JSONObject(summary));
+                    }
+                }
                 if(!p.done()) continue;
                 byte[] raw = Files.readAllBytes(p.result().toPath());
                 entry(zip,name+".json",raw);
@@ -40,6 +55,7 @@ final class Export {
                         .append(',').append(obj.isNull("area")?"":String.valueOf(obj.getDouble("area"))).append("\r\n");
                 }
             }
+            if(profiles)entry(zip,"spikelets.csv",traits.toString().getBytes(StandardCharsets.UTF_8));
             entry(zip,"records.csv",rows.toString().getBytes(StandardCharsets.UTF_8));
             entry(zip,"objects.csv",items.toString().getBytes(StandardCharsets.UTF_8));
         }

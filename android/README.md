@@ -1,15 +1,44 @@
 # WheatField for Android
 
-WheatField 1.1 captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). See the [five-page model and parameter guide](WheatField-Model-Guide.docx) for the 15 gateway IDs and their outputs.
+WheatField 1.2 captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). See the version 1.1 [five-page model and parameter guide](WheatField-Model-Guide.docx) for the 15 gateway IDs and their outputs.
 
 ## Field workflow
 
 1. Tap the project title to select, create or rename a collection. Add plot and cultivar notes by opening a record.
 2. Select **Wheat heads** for plants in a field or **Spikelets** for a close-up of one ear. Start with **SPROUT 2**. A count of 31 can mean the model reached its limit. Check the overlay before using the count.
-3. Choose **Camera** or **Gallery**. The app corrects orientation, scales the long side to at most 1008 px and saves an sRGB JPEG at quality 93. To retain a full-resolution original, take a photo outside the app and import it.
+3. Choose **Camera** or **Gallery**. The app corrects orientation, scales the long side to at most 1008 px for standard capture or 3072 px and 3.8 MP for Full profile and saves an sRGB JPEG at quality 93. To retain a full-resolution original, take a photo outside the app and import it.
 4. Enter the team key under **Settings** when ready to upload all queued photos to api.global-wheat.com. The app encrypts it with Android Keystore. **Queue** shows the current project. Pause and resume apply across projects.
 5. Inspect masks, boxes and available scores. **Count spikelets** uses SPROUT 2 on an existing head photo. **Run again** creates a separate record with independent model settings. Neither changes the first result.
-6. In **Summary**, select the target to see totals and the latest 30 completed results. Counts include repeated analyses and overlapping views. Separate repeated records before reporting plot totals.
+6. In **Review → All counts**, select the target to see totals and the latest 30 completed results. Counts include repeated analyses and overlapping views. Separate repeated records before reporting plot totals.
+
+## Full profile for one ear per image
+
+On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and analyze the same stored JPEG. In **Review → Profiles**, use **Run full profile on saved photos** to queue multiple records. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
+
+Each photo makes eight sequential requests to the team gateway. The queue saves each successful JSON response before the next request. Retry resumes at the first missing pass. Pausing takes effect between requests. A completed profile needs all eight responses, including valid empty responses. The raw layers can be viewed offline.
+
+| Layer | SPROUT 2 pass | Use |
+| --- | --- | --- |
+| Spikelets | Instance | IDs and masks for up to 31 individual spikelets |
+| Development | Semantic | Underdeveloped or normal |
+| Health | Semantic | Healthy or visibly stressed |
+| Symptoms | Semantic | Green, bleached, black spotted, brown or blackened |
+| Black spots | Semantic | Separate binary comparison against other spikelets |
+| Peduncle | Semantic | Peduncle extent |
+| Heads | Instance | Inspect raw detections. Close-ups can split a single ear into several predictions. |
+| Tip | Semantic | Experimental terminal vs other masks. No terminal count is reported because this prompt was unreliable. |
+
+### Review a profile
+
+Pick **Layer** on a completed record to inspect the raw mask, bounding box and model score. A semantic box spans a class and can cover several spikelets. Under **Inspect spikelets**, tap an ID to see class coverage and **Locate** to isolate it. The model score measures palette similarity. It is separate from coverage.
+
+For each of four traits the app intersects an instance mask with every class mask from the corresponding pass. A class gets the label only when it covers more than half of the instance area. Ties, weak coverage or missing masks yield **Unassigned**. The two symptom tasks are independent and can disagree. Health and symptom classes describe visible appearance and cannot establish the cause of stress.
+
+### Compare profiles
+
+**Review → Profiles** starts with all completed profiles in this project. Tap **Select photos** to include any subset. The charts pool spikelets across selected records, including unassigned observations in the denominator. Photo counts include completed profiles with zero detections. Repeat analyses contribute separately. Area uses pixels of the stored JPEG, so compare sizes only with consistent framing and resolution. A 31-instance result can be truncated.
+
+The project ZIP adds **spikelets.csv** with one row per instance, box dimensions, area, width/height ratio, score, trait labels and individual coverage fractions. Join to records.csv on photo_id = id. **profiles/{id}/** contains raw JSON for each pass, including compressed masks and boxes, and a summary.json with prompts and local results. Incomplete runs export available passes without adding observations to the review distributions. The ZIP always exports the project, even when Review is filtered.
 
 ## Models and Pro mode
 

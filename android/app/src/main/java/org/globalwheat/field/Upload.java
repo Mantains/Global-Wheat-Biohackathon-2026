@@ -33,7 +33,30 @@ public final class Upload extends Worker {
             }
             Store.Photo p = db.claim();
             if (p == null) break;
+            String task="";
             try {
+                if(p.full()) {
+                    int number=0;
+                    for(Profile.Pass pass:Profile.Pass.values()) {
+                        number++;
+                        File file=pass.file(p.result());
+                        if(file.isFile())continue;
+                        if(isStopped() || prefs.getBoolean("paused",false) || !prefs.contains("secret")) {
+                            db.state(p.id(),"waiting","Profile saved through step "+(number-1),0);
+                            return Result.success();
+                        }
+                        task=pass.title+"  "+number+"/8";
+                        db.state(p.id(),"active",task,0);
+                        String credential=token;
+                        Profile.completePass(pass,p.result(),p.w(),p.h(),
+                                step->Gateway.predict(step.url(),credential,p.file()));
+                    }
+                    task="Local analysis";
+                    org.json.JSONObject summary=Profile.analyze(p.result(),p.w(),p.h());
+                    Profile.write(Profile.summary(p.result()),summary.toString());
+                    db.state(p.id(),"done","",summary.getJSONArray("spikelets").length());
+                    continue;
+                }
                 String raw = Gateway.predict(Gateway.endpoint(p.options()), token, p.file());
                 Prediction prediction = new Prediction(raw,p.w(),p.h());
                 File temp = new File(p.result().getPath()+".tmp");
@@ -48,13 +71,14 @@ public final class Upload extends Worker {
                     break;
                 }
                 String msg = http == null ? "Network or file error" : "Gateway returned " + http.getMessage();
+                if(!task.isEmpty())msg=task+" · "+msg;
                 if ((http == null || http.transientError()) && getRunAttemptCount() < 3) {
                     db.state(p.id(),"waiting",msg+". Will retry automatically",0);
                     return Result.retry();
                 }
                 db.state(p.id(),"failed",msg,0);
             } catch(Exception e) {
-                db.state(p.id(),"failed","Cannot parse the result. Check the image and model.",0);
+                db.state(p.id(),"failed",task+" · Could not read the result. Check the image and model.",0);
             }
         }
         return Result.success();

@@ -34,6 +34,7 @@ final class Store extends SQLiteOpenHelper {
                  String error, String note, int heads, String model, String params) {
         Parameters options() { return Parameters.read(model,params); }
         File result() { return new File(file.getParentFile(),file.getName()+".json"); }
+        boolean full() { return options().full; }
         boolean done() { return state.equals("done"); }
     }
     Map<Long,String> projects() {
@@ -82,7 +83,7 @@ final class Store extends SQLiteOpenHelper {
         int n = getWritableDatabase().delete("photos","id=? AND state!='active'",args(p.id));
         if(n > 0) {
             p.file.delete();
-            p.result().delete();
+            Profile.remove(p.result());
         }
         return n > 0;
     }
@@ -103,7 +104,7 @@ final class Store extends SQLiteOpenHelper {
             v.put("model",options.model);
             v.put("params",options.json());
             v.put("file",file.getName());
-            v.put("note","Repeat of #"+source.id());
+            v.put("note",(options.full?"Profile of #":"Repeat of #")+source.id()+(source.note().isEmpty()?"":"  "+source.note()));
             return getWritableDatabase().insertOrThrow("photos",null,v);
         } catch(Exception e) {file.delete(); throw e;}
     }
@@ -111,7 +112,8 @@ final class Store extends SQLiteOpenHelper {
         ImageDecoder.Source src = ImageDecoder.createSource(app.getContentResolver(),uri);
         Bitmap bitmap = ImageDecoder.decodeBitmap(src,(decoder,info,source)-> {
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-            double scale = Math.min(1,1008.0/Math.max(w,h));
+            double scale = Math.min(1,(options.full?3072.0:1008.0)/Math.max(w,h));
+            if(options.full)scale=Math.min(scale,Math.sqrt(3800000.0/((double)w*h)));
             decoder.setTargetSize(Math.max(1,(int)Math.round(w*scale)),Math.max(1,(int)Math.round(h*scale)));
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
