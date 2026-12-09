@@ -13,8 +13,8 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 | Local records | Store | Maintain SQLite links and serialize claims and batch mutations. |
 | Network and secrets | Upload, Gateway, Vault | Check policy before work, scope manual IDs, encrypt the team key and handle retries. |
 | Model catalog | ModelCatalog, ModelPicker, CatalogForm | Restrict destinations to known IDs, stage visibility changes, render and validate controls. |
-| Model contract | Parameters, Prediction, Profile, ResultSummary, ResultPanel | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |
-| Review | Review, Overlay, Distribution, DetectionList, CropData, CropView | Read saved results, aggregate only the chosen scope and crop in memory. |
+| Model contract | Parameters, Prediction, Profile, GwhsProfile, ProfileSettings, ResultSummary, ResultPanel | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |
+| Review | Review, Overlay, Distribution, GwhsTraits, DetectionList, CropData, CropView | Read saved results, aggregate only the chosen scope and crop in memory. |
 | Export | Export | Package photos, available raw results and CSV rows with matching record IDs. |
 
 ## State and recovery
@@ -22,6 +22,8 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 A new photo starts in `waiting` or `input` when required examples are absent. Worker claims exclude `input`. Completing the inputs moves the record to `waiting` without creating a job. A worker claims it as `active`. Success produces `done`. Recoverable interruptions can return it to `waiting`. A terminal failure becomes `failed` until the user retries. Check both queue state and existing result files before editing. A partial profile can already have results while waiting. A completed rerun gets a separate record.
 
 SQLite transactions protect metadata. Filesystem writes have a separate failure boundary. When changing persistence, test interruptions between the file write and state update, and verify that retries recognize completed passes. Keep coordinates tied to the stored JPEG, including after orientation correction. Never transfer one photo's example coordinates to another.
+
+The GWHS full profile stores `workflow=gwhs-single-ear-v1` with the structure model and snapshots both confidence thresholds in the record. A plain structure request remains a single call. Legacy SPROUT records with `full_profile=true` retain the eight-pass contract. No database migration or result-file rewrite is required. Use this build or later to review GWHS profiles; an earlier app does not understand the new recipe. Structure and Symptom use independent instance IDs and the same JPEG coordinates. Review reads the versioned local summary. Deleting a record removes its raw sidecars and summary.
 
 ## Where to add tests
 

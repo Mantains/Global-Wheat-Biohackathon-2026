@@ -15,15 +15,18 @@ final class CaptureScreen {
     CaptureScreen(MainActivity activity) { a=activity; }
     private String s(String en,String zh) { return a.s(en,zh); }
 
+    private boolean fullSelected() {
+        return a.prefs.getBoolean("full", !a.prefs.contains("model"));
+    }
     Parameters request() {
         if (a.prefs.getBoolean("perSpike",false)) return Parameters.spikeWorkflow();
-        return a.prefs.getBoolean("full",false) ? Parameters.profile() : a.current(a.model());
+        return fullSelected() ? ProfileSettings.preferred(a.prefs) : a.current(a.model());
     }
     void render() {
         a.field.render();
         LinearLayout modes=a.column();a.round(modes,PAPER,12);a.pad(modes,3,3);
         LinearLayout targets=a.row();modes.addView(targets);
-        boolean full=a.prefs.getBoolean("full",false);
+        boolean full=fullSelected();
         boolean perSpike=a.prefs.getBoolean("perSpike",false);
         String selected=full?"full":a.current(a.model()).group();
         String[] options={"wheat head","wheat spikelet","full","perSpike"};
@@ -51,15 +54,10 @@ final class CaptureScreen {
             a.flex(models,a.text(s("SPROUT 2 · Detect spikes, then count spikelets in each spike.",
                     "SPROUT 2 · 先检测麦穗，再逐穗检测小穗。"),15,INK,true));
         } else if(full) {
-            a.flex(models,a.text("SPROUT 2",15,INK,true));
-            TextView prompts=a.button(s("8 requests / photo  ›","每张 8 次请求  ›"),GREEN,WHITE,()->{
-                StringBuilder info=new StringBuilder(s("One ear per photo. These eight prompts are fixed. Choose a single target to edit parameters.","每张照片拍摄一个麦穗。以下八组提示词固定，选择单个目标即可编辑参数。"));
-                for(Profile.Pass pass:Profile.Pass.values())info.append("\n\n").append(a.passName(pass)).append("  ·  ").append(pass.model()).append("\n").append(pass.prompt());
-                new AlertDialog.Builder(a).setTitle(s("Full profile","综合分析")).setMessage(info)
-                        .setPositiveButton(s("Close","关闭"),null).show();
-            });
-            prompts.setContentDescription(s("View eight fixed prompts per photo","查看每张照片的八组固定提示词"));
-            models.addView(prompts);
+            Parameters recipe = ProfileSettings.preferred(a.prefs);
+            a.flex(models,a.text(ProfileSettings.label(a,recipe),15,INK,true));
+            models.addView(a.button(s("Parameters","参数"),GREEN,WHITE,()->
+                    ProfileSettings.choose(a,recipe,value->{ProfileSettings.save(a.prefs,value);a.draw(true);})));
         } else {
             TextView modelPicker=a.button(Parameters.title(a.model())+"  ▾",INK,WHITE,()->a.choose(null));
             modelPicker.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(modelPicker,0,4);
@@ -68,6 +66,7 @@ final class CaptureScreen {
             models.addView(a.button(s("Parameters","参数"),GREEN,WHITE,()->a.configure(a.model(),null)));
         }
         a.block(models,4);
+        if (full && !perSpike) a.block(a.text(s("Frame one ear per photo.","每张照片拍摄一个麦穗。"),14,GRAY,false),0);
         if (!full && !perSpike) {
             Parameters current = a.current(a.model());
             String summary = current.summary();

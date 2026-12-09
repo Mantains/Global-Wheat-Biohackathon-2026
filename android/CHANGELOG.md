@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.12.0 (build 19)
+
+- Start a single-ear full profile with GWHS Structure and Symptom. Adjust the two confidence thresholds or choose the eight-pass SPROUT recipe in Parameters.
+- Review matched, ambiguous and unmatched spikelets and export the original predictions with the match IDs and scores. Existing records keep their saved workflow.
+
 ## 1.11.0 (build 18)
 
 - Choose either GWHS Mask2Former model to inspect a single ear and adjust its confidence threshold.

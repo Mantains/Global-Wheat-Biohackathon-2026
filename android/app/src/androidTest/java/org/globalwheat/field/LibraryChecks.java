@@ -74,7 +74,7 @@ public class LibraryChecks extends Instrumentation {
             long other=db.sessions(project).keySet().iterator().next();
             for(int i=0;i<3;i++)db.getWritableDatabase().execSQL(
                     "INSERT INTO photos(project,session,file,w,h,stamp,model,params) VALUES(1,?,?,40,60,10,?,?)",
-                    new Object[]{first,"test-"+UUID.randomUUID(),Gateway.SPROUT,i==0?Parameters.profile().json():"{}"});
+                    new Object[]{first,"test-"+UUID.randomUUID(),Gateway.SPROUT,i==0?Parameters.legacyProfile().json():"{}"});
             List<Store.Photo> targets = Arrays.asList(db.find(2), db.find(3));
             Parameters count = Parameters.defaults("tasselnetv4");
             check(db.updateParameters(targets, count));
@@ -143,7 +143,8 @@ public class LibraryChecks extends Instrumentation {
         String scratch="test-"+UUID.randomUUID();
         try {
             android.content.SharedPreferences prefs=c.getSharedPreferences(scratch,Context.MODE_PRIVATE);
-            check(ModelPicker.visible(prefs).size() == 3);
+            check(ModelPicker.visible(prefs).size() == 5);
+            check(ModelPicker.selected(prefs,ModelPicker.visible(prefs)).equals(GwhsProfile.STRUCTURE));
             Set<String> selected = new LinkedHashSet<>(Collections.singleton("sprout-l-gwfss"));
             SharedPreferences.Editor editor = prefs.edit();
             ModelPicker.save(prefs, editor, selected);

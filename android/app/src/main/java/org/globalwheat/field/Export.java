@@ -21,7 +21,8 @@ final class Export {
         StringBuilder spikes = new StringBuilder("capture_id,record_id,spike_id,detector_idx,x,y,width,height,score,crop_left,crop_top,crop_width,crop_height,state,spikelets\r\n");
         StringBuilder children = new StringBuilder("capture_id,record_id,spike_id,spikelet_idx,x_in_spike,y_in_spike,x_in_photo,y_in_photo,width,height,score\r\n");
         boolean workflows=false;
-        boolean profiles=false;
+        boolean profiles=false, gwhsProfiles=false;
+        StringBuilder gwhs = new StringBuilder("photo_id,structure_idx,structure,structure_score,symptom_idx,symptom,symptom_score,match_status,mask_iou,area_px\r\n");
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(stream))) {
             for (Store.Photo p : photos) {
                 String name = "photos/" + p.id();
@@ -49,7 +50,30 @@ final class Export {
                     workflows=true;
                     if(p.result().isFile()) writeSpikes(zip,p,spikes,children);
                 }
-                if(p.full()) {
+                if(p.options().gwhs()) {
+                    gwhsProfiles=true;
+                    String path="profiles/"+p.id()+"/";
+                    File symptom=GwhsProfile.symptomFile(p.result());
+                    if(p.result().isFile())entry(zip,path+"structure.json",Files.readAllBytes(p.result().toPath()));
+                    if(symptom.isFile())entry(zip,path+"symptom.json",Files.readAllBytes(symptom.toPath()));
+                    if(p.done()) {
+                        String summary=Profile.read(Profile.summary(p.result()));
+                        entry(zip,path+"summary.json",summary.getBytes(StandardCharsets.UTF_8));
+                        JSONArray spikelets=new JSONObject(summary).getJSONArray("spikelets");
+                        for(int i=0;i<spikelets.length();i++) {
+                            JSONObject item=spikelets.getJSONObject(i);
+                            gwhs.append(p.id()).append(',').append(item.getInt("idx")).append(',').append(csv(item.getString("structure")));
+                            for(String key:new String[]{"score","symptom_idx","symptom","symptom_score","match_status","mask_iou","area_px"}) {
+                                gwhs.append(',');
+                                if(!item.isNull(key)) {
+                                    Object value=item.get(key);
+                                    gwhs.append(value instanceof String ? csv((String)value) : value.toString());
+                                }
+                            }
+                            gwhs.append("\r\n");
+                        }
+                    }
+                } else if(p.full()) {
                     profiles=true;
                     String path="profiles/"+p.id()+"/";
                     for(Profile.Pass pass:Profile.Pass.values()) {
@@ -80,6 +104,7 @@ final class Export {
                 entry(zip,"spikes.csv",spikes.toString().getBytes(StandardCharsets.UTF_8));
                 entry(zip,"spikelet_instances.csv",children.toString().getBytes(StandardCharsets.UTF_8));
             }
+            if(gwhsProfiles)entry(zip,"gwhs_spikelets.csv",gwhs.toString().getBytes(StandardCharsets.UTF_8));
             if(profiles)entry(zip,"spikelets.csv",traits.toString().getBytes(StandardCharsets.UTF_8));
             entry(zip,"records.csv",rows.toString().getBytes(StandardCharsets.UTF_8));
             entry(zip,"objects.csv",items.toString().getBytes(StandardCharsets.UTF_8));

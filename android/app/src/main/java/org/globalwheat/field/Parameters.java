@@ -13,7 +13,28 @@ final class Parameters {
     static Parameters spikeWorkflow() {
         return new Parameters(Gateway.SPROUT,"wheat head",0.31,1008,64,"","",false,true);
     }
-    static Parameters profile() {
+    final double symptomThreshold;
+
+    static Parameters profile() { return gwhsProfile(0.5, 0.5); }
+
+    static Parameters gwhsProfile(double structure, double symptom) {
+        Map<String,Object> fields = new LinkedHashMap<>();
+        fields.put("workflow", GwhsProfile.RECIPE);
+        fields.put("confidence_threshold", structure);
+        fields.put("symptom_threshold", symptom);
+        return new Parameters(ModelCatalog.get(GwhsProfile.STRUCTURE), new JSONObject(fields));
+    }
+
+    boolean gwhs() { return full && model.equals(GwhsProfile.STRUCTURE); }
+
+    Parameters gwhsPass(String id) {
+        if (!gwhs() || !(id.equals(GwhsProfile.STRUCTURE) || id.equals(GwhsProfile.SYMPTOM)))
+            throw new IllegalArgumentException("Invalid GWHS profile pass");
+        double cutoff = id.equals(GwhsProfile.STRUCTURE) ? threshold : symptomThreshold;
+        return new Parameters(ModelCatalog.get(id), new JSONObject(Collections.singletonMap("confidence_threshold", cutoff)));
+    }
+
+    static Parameters legacyProfile() {
         return new Parameters(Gateway.SPROUT,"wheat spikelet",0.31,1008,64,"","",true);
     }
     final double threshold;
@@ -24,12 +45,16 @@ final class Parameters {
 
     private Parameters(ModelCatalog.Spec spec, JSONObject json) {
         model = spec.id();
-        full = false; perSpike = false;
+        full = model.equals(GwhsProfile.STRUCTURE) && GwhsProfile.RECIPE.equals(json.optString("workflow"));
+        perSpike = false;
         extra = spec.parse(json);
         prompt = (String) extra.getOrDefault("prompt", "");
         boxes = (String) extra.getOrDefault("boxes", "");
         points = "";
-        threshold = 0;
+        threshold = ((Number) extra.getOrDefault("confidence_threshold", 0)).doubleValue();
+        symptomThreshold = full ? json.optDouble("symptom_threshold", 0.5) : 0;
+        if (!(symptomThreshold >= 0 && symptomThreshold <= 1))
+            throw new IllegalArgumentException("Symptom threshold must be between 0 and 1.");
         size = limit = 0;
     }
 
@@ -49,7 +74,7 @@ final class Parameters {
             ModelCatalog.Spec spec = ModelCatalog.get(model);
             if (!spec.standard()) return new Parameters(spec, obj);
             if("spike-spikelets-v1".equals(obj.optString("workflow")))return spikeWorkflow();
-            if(obj.optBoolean("full_profile",false))return profile();
+            if(obj.optBoolean("full_profile",false))return legacyProfile();
             return new Parameters(model,obj.optString("prompt",obj.has("boxes")||obj.has("points")?"":"wheat head"),
                     obj.optDouble("confidence_threshold",0.31),obj.optInt("imgsz",1008),
                     obj.optInt("max_instances",64),obj.optString("boxes",""),obj.optString("points",""));
@@ -62,6 +87,7 @@ final class Parameters {
         this(model,prompt,threshold,size,limit,boxes,points,full,false);
     }
     private Parameters(String model,String prompt,double threshold,int size,int limit,String boxes,String points,boolean full,boolean perSpike) {
+        this.symptomThreshold=0;
         this.full=full; this.perSpike=perSpike;
         if(!ModelCatalog.get(model).standard())throw new IllegalArgumentException("Use catalog controls");
         extra = Collections.emptyMap();
@@ -123,7 +149,8 @@ final class Parameters {
     String json() {
         try {
             JSONObject obj=new JSONObject(fields());
-            if(full)obj.put("full_profile",true);
+            if(gwhs()) obj.put("workflow", GwhsProfile.RECIPE).put("symptom_threshold", symptomThreshold);
+            else if(full)obj.put("full_profile",true);
             if(perSpike)obj.put("workflow","spike-spikelets-v1");
             if(!boxes.isEmpty())obj.put("boxes",new JSONArray(boxes));
             if(!points.isEmpty())obj.put("points",new JSONArray(points));
@@ -144,6 +171,7 @@ final class Parameters {
         return new Parameters(model,value,threshold,size,limit,"","");
     }
     String group() {
+        if (gwhs()) return "wheat spikelet";
         if (!spec().standard()) return spec().title();
         return prompt.isEmpty()?"Examples only":prompt.toLowerCase(Locale.ROOT);
     }
@@ -153,6 +181,7 @@ final class Parameters {
         return n+(n==1?" match":" matches");
     }
     String summary() {
+        if (gwhs()) return "GWHS Mask2Former · Structure " + threshold + " / Symptom " + symptomThreshold;
         if (!spec().standard()) {
             StringJoiner summary = new StringJoiner(" · ");
             for (Map.Entry<String,Object> entry : extra.entrySet()) {

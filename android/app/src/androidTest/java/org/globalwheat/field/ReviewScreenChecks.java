@@ -56,6 +56,7 @@ final class ReviewScreenChecks {
                 clickRow(test,a,"Spike 2");
                 await(test,a,"0 spikelets");
                 checkLayers(test,a,"Spikelet detections",false,false,false);
+                verifyGwhs(test,a,fixture,trial,uri,evidence);
             } finally {
                 test.runOnMainSync(() -> {
                     a.db=originalDb; a.project=project; a.library.session=session; a.chinese=chinese;
@@ -64,6 +65,28 @@ final class ReviewScreenChecks {
                 fixture.delete(fixture.photos(1));
             }
         } finally { original.delete(); }
+    }
+
+    private static void verifyGwhs(Instrumentation test, MainActivity a, Store fixture, long trial,
+                                   Uri uri, boolean evidence) throws Exception {
+        fixture.add(1,trial,uri,Parameters.profile(),ImageSettings.HIGH,OriginalLink.retain(a,uri,false));
+        Store.Photo p=fixture.photos(1).get(0);
+        // A 60-column vertical band in the 800 x 1200 oriented synthetic image.
+        String geometry="\"bbox\":[300,0,60,1200],\"rle\":{\"size\":[1200,800],\"counts\":\"Pbo:PZV2PdS`0\"}";
+        String structure="{\"model\":\""+GwhsProfile.STRUCTURE+"\",\"objects\":[{\"idx\":7,\"category\":\"spikelet_-_terminal\",\"score\":0.92,"+geometry+"}]}";
+        String symptom="{\"model\":\""+GwhsProfile.SYMPTOM+"\",\"objects\":[{\"idx\":81,\"category\":\"Brown-Spikelet\",\"score\":0.8,"+geometry+"}]}";
+        Profile.write(p.result(),structure);
+        Profile.write(GwhsProfile.symptomFile(p.result()),symptom);
+        Profile.write(Profile.summary(p.result()),GwhsProfile.analyze(p.result(),p.w(),p.h()).toString());
+        fixture.state(p.id(),"done","",1);
+        test.runOnMainSync(()->a.review.open(fixture.find(p.id()),Review.TRAITS));
+        await(test,a,"Symptom matches 1 / 1 · 0 ambiguous");
+        if(evidence) capture(test,a,"gwhs-traits");
+        clickRow(test,a,"Spikelets");
+        await(test,a,"Structure · Terminal · 92.0%");
+        clickRow(test,a,"Spikelet #7");
+        await(test,a,"Symptom #81 · mask IoU 1.00");
+        await(test,a,"Symptom · Brown · 80.0%");
     }
 
     private static void checkLayers(Instrumentation test, MainActivity a, String description,

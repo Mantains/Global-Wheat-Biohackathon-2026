@@ -114,7 +114,7 @@ final class Store extends SQLiteOpenHelper {
                     sessionName, analyzed, original, processing, id, null, "", "");
         }
         String plotNumber(){return FieldPlan.number(plot,plotMetadata);}
-        String kind(){return options().perSpike?"per-spike":full()?"profile":"target:"+options().group();}
+        String kind(){return options().perSpike?"per-spike":options().gwhs()?"gwhs-profile":full()?"profile":"target:"+options().group();}
         Parameters options() { return Parameters.read(model,params); }
         File result() { return new File(file.getParentFile(),file.getName()+".json"); }
         boolean full() { return options().full; }

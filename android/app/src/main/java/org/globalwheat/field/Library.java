@@ -92,7 +92,8 @@ final class Library {
     String label(String key) {
         if(key.isEmpty())return s("All records","全部记录");
         if(key.equals("per-spike"))return s("Spikelets per spike","逐穗小穗计数");
-        if(key.equals("profile"))return s("Full profile","综合分析");
+        if(key.equals("profile"))return s("Full profile · SPROUT 2","综合分析 · SPROUT 2");
+        if(key.equals("gwhs-profile"))return s("Full profile · GWHS","综合分析 · GWHS");
         String target=key.substring("target:".length());
         if(target.equals(Review.HEAD))return s("Wheat heads","麦穗");
         if(target.equals(Review.SPIKE))return s("Spikelets","小穗");
@@ -190,9 +191,9 @@ final class Library {
         TextView t=a.button(label,color,fill,run);a.pad(t,4,5);return t;
     }
     LinearLayout toolbar() {
-        List<Photo> items=new ArrayList<>(),profiles=new ArrayList<>();
+        List<Photo> items=new ArrayList<>();
         for(Photo p:selectable)if(selected.contains(p.id())) {
-            items.add(p);if(!p.full())profiles.add(p);
+            items.add(p);
         }
         LinearLayout bar=a.column();bar.setBackgroundColor(WHITE);a.pad(bar,12,4);
         LinearLayout top=a.row();
@@ -222,9 +223,9 @@ final class Library {
         }
         LinearLayout actions=a.row();
         a.flex(actions,action(s("Move","移动"),WHITE,GREEN,()->move(items)));
-        if(!profiles.isEmpty()){
+        if(!items.isEmpty()){
             a.gap(actions,6);
-            a.flex(actions,action(s("Profile ","综合分析 ")+profiles.size(),GREEN,MINT,()->a.batch(profiles)));
+            a.flex(actions,action(s("Profile ","综合分析 ")+items.size(),GREEN,MINT,()->a.batch(items)));
         }
         a.gap(actions,6);a.flex(actions,action(s("Delete","删除"),RED,0xffffeeea,()->delete(items)));
         bar.addView(actions);

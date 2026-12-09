@@ -16,15 +16,16 @@ final class ModelPicker {
         Set<String> saved = prefs.getStringSet(VISIBLE, null);
         Set<String> ids = new LinkedHashSet<>();
         for (ModelCatalog.Spec spec : ModelCatalog.all()) {
-            if (saved == null ? spec.standard() : saved.contains(spec.id())) ids.add(spec.id());
+            if (saved == null ? spec.visibleByDefault() : saved.contains(spec.id())) ids.add(spec.id());
         }
-        if (ids.isEmpty()) ids.add(Gateway.SPROUT);
+        if (ids.isEmpty()) ids.add(GwhsProfile.STRUCTURE);
         return ids;
     }
 
     static String selected(SharedPreferences prefs, Set<String> ids) {
-        String current = prefs.getString("model", Gateway.SPROUT);
-        return ids.contains(current) ? current : ids.iterator().next();
+        String current = prefs.getString("model", GwhsProfile.STRUCTURE);
+        if (ids.contains(current)) return current;
+        return ids.contains(GwhsProfile.STRUCTURE) ? GwhsProfile.STRUCTURE : ids.iterator().next();
     }
 
     static void save(SharedPreferences prefs, SharedPreferences.Editor edit, Set<String> ids) {
@@ -52,7 +53,7 @@ final class ModelPicker {
                     .setPositiveButton(a.s("Apply","应用"), null).show();
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
                 for (int i = 0; i < entries.size(); i++) {
-                    checked[i] = entries.get(i).standard();
+                    checked[i] = entries.get(i).visibleByDefault();
                     dialog.getListView().setItemChecked(i, checked[i]);
                 }
             });
@@ -84,7 +85,7 @@ final class ModelPicker {
             ModelCatalog.Spec spec = ModelCatalog.get(id);
             labels.add(spec.title() + "\n" + spec.description(a.chinese));
         }
-        if (profile) labels.add(a.s("Full profile · 8 passes","综合分析 · 8 次请求"));
+        if (profile) labels.add(a.s("Full profile · single ear","综合分析 · 单穗"));
         new AlertDialog.Builder(a).setTitle(title).setItems(labels.toArray(new String[0]),
                 (dialog,index) -> callback.accept(index == ids.size() ? null : ids.get(index)))
                 .setNegativeButton(a.s("Cancel","取消"), null).show();

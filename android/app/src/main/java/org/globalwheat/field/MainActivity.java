@@ -80,6 +80,8 @@ public class MainActivity extends FieldActivity {
         };
     }
     String traitName(String raw) {
+        String gwhs=GwhsTraits.label(raw,chinese);
+        if(!Objects.equals(gwhs,raw))return gwhs;
         String name=Profile.shortName(raw);
         if(!chinese)return name;
         return switch(name) {
@@ -372,7 +374,7 @@ public class MainActivity extends FieldActivity {
             info.addView(name);
             if(!p.plot().isEmpty())info.addView(text(s("Plot ","小区 ")+p.plotNumber(),14,GREEN,true));
             gap(info,4);
-            String model=p.options().perSpike?s("Spikelets per spike","逐穗小穗计数"):p.full()?s("Full profile","综合分析"):Parameters.title(p.model());
+            String model=p.options().perSpike?s("Spikelets per spike","逐穗小穗计数"):p.full()?ProfileSettings.label(this,p.options()):Parameters.title(p.model());
             if(queue)info.addView(text(p.sessionName()+"  ·  "+date(p),14,GRAY,false));
             if(p.done()) {
                 info.addView(text(model+"  ·  "+label(p),14,GRAY,false));
@@ -417,12 +419,13 @@ public class MainActivity extends FieldActivity {
         }
     }
     void batch(List<Photo> batch) {
-        processing.profile(batch, settings -> {
+        Parameters recipe=ProfileSettings.preferred(prefs);
+        processing.profile(batch, recipe, settings -> {
             library.clearSelection();
             toast(s("Preparing ","正在准备 ")+batch.size()+s(" profiles"," 份综合分析"));
             io.execute(()->{
                 int added=0;
-                for(Photo p:batch)try {db.rerun(p,Parameters.profile(),settings);added++;}catch(Exception ignored){}
+                for(Photo p:batch)try {db.rerun(p,recipe,settings);added++;}catch(Exception ignored){}
                 if(added>0)Upload.schedule(this);
                 String message=s("Queued ","已加入队列 ")+added+s(" of "," / ")+batch.size()+s(" profiles"," 份综合分析");
                 runOnUiThread(()->{
@@ -456,9 +459,18 @@ public class MainActivity extends FieldActivity {
             library.session=p.session();library.all=false;library.kind=null;
             prefs.edit().putLong("session."+project,p.session()).apply();tab=2;review.open(p,Review.IMAGE);
         }),10);
+        if (p.options().gwhs() && !p.done() && p.result().isFile()) {
+            String progress=GwhsProfile.symptomFile(p.result()).isFile()
+                    ?s("Both model results saved · local matching pending","两份模型结果已保存 · 等待本地匹配")
+                    :s("Structure saved · Symptom pending","结构结果已保存 · 等待症状结果");
+            block(text(progress,14,GREEN,true),8);
+        }
         showImage(p,null);
-        if(!p.full() && !p.state().equals("active"))
-            block(button(s("Run full profile   /   8 passes","综合分析   /   8 次请求"),WHITE,GREEN,()->processing.profile(Collections.singletonList(p), value -> rerun(p,Parameters.profile(),value))),12);
+        if(!p.state().equals("active")) {
+            Parameters recipe=ProfileSettings.preferred(prefs);
+            block(button(s("Run full profile · ","综合分析 · ")+ProfileSettings.label(this,recipe),WHITE,GREEN,
+                    ()->processing.profile(Collections.singletonList(p),recipe,value->rerun(p,recipe,value))),12);
+        }
         if(p.done() && p.heads()>=(p.model().equals(Gateway.SPROUT)?31:p.model().equals(Gateway.WEVIS)?p.options().limit:Integer.MAX_VALUE))
             block(text(s("Instance limit reached. Some targets may be missing.","已达到实例数量上限，部分目标可能遗漏。"),14,RED,true),8);
         if(p.done()) {
@@ -481,13 +493,15 @@ public class MainActivity extends FieldActivity {
     void showImage(Photo p,java.util.function.IntConsumer onHit) {
         if(layerRecord!=p.id()){layerRecord=p.id();layer=Profile.Pass.SPIKELETS;highlight=-1;}
         boolean profile=p.full() && p.done();
-        Profile.Pass shown=profile?layer:Profile.Pass.SPIKELETS;
+        boolean gwhs=p.options().gwhs();
+        Profile.Pass shown=profile && (!gwhs || layer==Profile.Pass.SYMPTOMS) ? layer : Profile.Pass.SPIKELETS;
         int focus=highlight;
         if(profile && focus<0) {
-            block(button(s("Layer   /   ","图层   /   ")+passName(shown)+"  ▾",GREEN,MINT,()->{
-                Profile.Pass[] passes=Profile.Pass.values();
+            String layerName=gwhs ? (shown==Profile.Pass.SYMPTOMS?s("Symptom","症状"):s("Structure","结构")) : passName(shown);
+            block(button(s("Layer   /   ","图层   /   ")+layerName+"  ▾",GREEN,MINT,()->{
+                Profile.Pass[] passes=gwhs ? new Profile.Pass[]{Profile.Pass.SPIKELETS,Profile.Pass.SYMPTOMS} : Profile.Pass.values();
                 String[] labels=new String[passes.length];
-                for(int i=0;i<passes.length;i++)labels[i]=passName(passes[i]);
+                for(int i=0;i<passes.length;i++)labels[i]=gwhs ? (i==0?s("Structure","结构"):s("Symptom","症状")) : passName(passes[i]);
                 new AlertDialog.Builder(this).setTitle(s("Inspect raw masks","查看原始掩膜")).setItems(labels,(d,i)->{
                     layer=passes[i];highlight=-1;draw(false);
                 }).show();
@@ -510,15 +524,25 @@ public class MainActivity extends FieldActivity {
             try {
                 Bitmap bmp=BitmapFactory.decodeFile(p.file().getPath());
                 if(bmp==null) throw new IOException();
-                String raw=p.done()?Profile.read(shown.file(p.result())):null;
+                File layerFile = gwhs && shown==Profile.Pass.SYMPTOMS ? GwhsProfile.symptomFile(p.result()) : shown.file(p.result());
+                String raw=p.done() || (gwhs && layerFile.isFile()) ? Profile.read(layerFile) : null;
                 Prediction data=raw==null?null:new Prediction(raw,p.w(),p.h());
                 if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
+                Map<Integer,Integer> anchors = new HashMap<>();
+                if (gwhs && p.done() && focus<0 && onHit!=null) {
+                    org.json.JSONArray items=new org.json.JSONObject(Profile.read(Profile.summary(p.result()))).getJSONArray("spikelets");
+                    for(int i=0;i<items.length();i++) {
+                        org.json.JSONObject item=items.getJSONObject(i);
+                        if(shown!=Profile.Pass.SYMPTOMS) anchors.put(item.getInt("idx"),item.getInt("idx"));
+                        else if(!item.isNull("symptom_idx")) anchors.put(item.getInt("symptom_idx"),item.getInt("idx"));
+                    }
+                }
                 List<String> legend=new ArrayList<>();
                 Map<Integer,Integer> palette=new HashMap<>();
                 boolean classes = !profile && p.options().spec().output() == ModelCatalog.Output.CLASSES;
                 boolean other = !p.options().spec().instances() && !classes;
                 ResultPanel result = raw != null && other ? ResultPanel.read(p.model(),raw,chinese) : null;
-                if(raw!=null && (classes || (profile && shown.model().equals("sprout2-semantic")))) {
+                if(raw!=null && (classes || (profile && !gwhs && shown.model().equals("sprout2-semantic")))) {
                     org.json.JSONArray objects=new org.json.JSONObject(raw).getJSONArray("objects");
                     for(int i=0;i<objects.length();i++) {
                         String category=objects.getJSONObject(i).optString("category",s("Mask","掩膜"));
@@ -530,8 +554,14 @@ public class MainActivity extends FieldActivity {
                 runOnUiThread(()->{
                     if(pass!=generation || isDestroyed())return;
                     Overlay overlay=new Overlay(this,bmp,masks,data,palette);
-                    overlay.showIds=(profile || onHit!=null) && shown==Profile.Pass.SPIKELETS;
-                    if(shown==Profile.Pass.SPIKELETS && focus<0)overlay.onHit=onHit;
+                    overlay.showIds=gwhs || ((profile || onHit!=null) && shown==Profile.Pass.SPIKELETS);
+                    if(gwhs && focus<0 && onHit!=null) overlay.onHit=id->{
+                        Integer anchor=anchors.get(id);
+                        if(anchor!=null)onHit.accept(anchor);
+                        else toast(shown==Profile.Pass.SYMPTOMS?s("No paired structure spikelet.","没有对应的结构小穗。"):
+                                s("This structure is excluded from the spikelet count.","此结构不计入小穗数。"));
+                    };
+                    else if(shown==Profile.Pass.SPIKELETS && focus<0)overlay.onHit=onHit;
                     if(focus>=0)overlay.focusSelection();
                     frame.addView(overlay,MATCH_PARENT,MATCH_PARENT);
                     if(data==null)return;
