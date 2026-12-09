@@ -11,13 +11,31 @@ final class SpikeReview {
     static void render(MainActivity a,Store.Photo p) {
         LinearLayout panel = a.column(); a.block(panel,8);
         int generation = a.generation;
+        boolean showPhoto = a.tab==2;
         io.execute(() -> {
             try {
                 List<SpikeResults.Spike> spikes = SpikeResults.read(p);
                 Bitmap image = BitmapFactory.decodeFile(p.file().getPath());
                 if (image == null) throw new java.io.IOException();
+                Prediction parent = showPhoto ? new Prediction(Profile.read(p.result()),p.w(),p.h()) : null;
+                if(parent!=null) {
+                    // Ordinals match the spike rows and export; the raw detector index is preserved in JSON.
+                    for(SpikeResults.Spike spike:spikes) {
+                        Prediction.Head h=spike.head();
+                        parent.heads.set(spike.id()-1,new Prediction.Head(spike.id(),h.x(),h.y(),h.w(),h.h(),h.score(),h.mask()));
+                    }
+                }
+                java.util.Map<Integer,Integer> palette=java.util.Collections.emptyMap();
+                Bitmap masks=parent!=null && parent.heads.stream().anyMatch(h->h.mask()!=null)
+                        ? Overlay.renderMasks(p.w(),p.h(),parent,palette) : null;
                 a.runOnUiThread(() -> {
                     if(a.generation != generation || a.isDestroyed()) { image.recycle(); return; }
+                    if(parent!=null) {
+                        Overlay overview=new Overlay(a,image,masks,parent,palette);
+                        overview.showIds=true;
+                        overview.onHit=id->{ if(id>0 && id<=spikes.size()) children(a,image,spikes.get(id-1)); };
+                        panel.addView(overview,-1,a.dp(300));
+                    }
                     int done=0, total=0;
                     for (SpikeResults.Spike spike : spikes) if(spike.spikelets()!=null) {
                         done++; total+=spike.spikelets().heads.size();

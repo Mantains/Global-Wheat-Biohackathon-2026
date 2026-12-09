@@ -325,7 +325,6 @@ final class Review {
         if (p.options().perSpike) {
             a.block(a.text(a.s("Spikelets per spike","逐穗小穗计数")+" · #"+p.id(),22,INK,true),8);
             if(!p.plot().isEmpty()) a.block(a.text(a.s("Plot ","小区 ")+p.plotNumber(),15,GREEN,true),4);
-            a.showImage(p,null);
             SpikeReview.render(a,p);
             return;
         }

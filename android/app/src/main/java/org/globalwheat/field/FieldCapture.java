@@ -93,8 +93,17 @@ final class FieldCapture {
                     if(a.isDestroyed()) return;
                     new AlertDialog.Builder(a).setTitle(a.s("Use this field design?","使用此田间设计？")).setMessage(preview)
                             .setNegativeButton(android.R.string.cancel,null).setPositiveButton(a.s("Use design","使用设计"),(d,w)->{
-                                if(!a.db.sessions(project).containsKey(session)) { a.toast(a.s("Session was removed.","采集批次已删除。")); return; }
-                                FieldRoute.install(a.db.getWritableDatabase(),session,plots); a.draw(true);
+                                MainActivity.io.execute(()->{
+                                    try {
+                                        synchronized(a.db) {
+                                            if(!a.db.sessions(project).containsKey(session))throw new IllegalStateException();
+                                            FieldRoute.install(a.db.getWritableDatabase(),session,plots);
+                                        }
+                                        a.runOnUiThread(()->{if(!a.isDestroyed())a.draw(true);});
+                                    } catch(RuntimeException failure) {
+                                        a.runOnUiThread(()->a.toast(a.s("Could not save this field design.","未能保存田间设计。")));
+                                    }
+                                });
                             }).show();
                 });
             } catch(Exception e) { a.runOnUiThread(() -> { if(!a.isDestroyed()) new AlertDialog.Builder(a)
