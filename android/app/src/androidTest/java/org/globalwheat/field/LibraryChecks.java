@@ -9,11 +9,12 @@ import java.util.*;
 /** Framework-only checks, using a private in-memory database and nonexistent UUID file names. */
 public class LibraryChecks extends Instrumentation {
     private boolean testGallery;
-    private boolean testSettings;
+    private boolean testSettings, uiEvidence;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         testGallery=args!=null && "true".equals(args.getString("gallery"));
         testSettings=args!=null && "true".equals(args.getString("settings"));
+        uiEvidence=args!=null && "true".equals(args.getString("uiEvidence"));
         start();
     }
     @Override public void onStart() {
@@ -28,7 +29,7 @@ public class LibraryChecks extends Instrumentation {
                 report.putString("gallery","passed");
             }
             if(testSettings) {
-                SettingsMirrorChecks.verify(this);
+                SettingsMirrorChecks.verify(this,uiEvidence);
                 report.putString("settings","passed");
             }
             finish(-1,report);

@@ -22,6 +22,7 @@ final class SourceRegionPicker extends android.widget.FrameLayout {
         previewHeight = preview.getHeight();
         picker = new CropImageView(context);
         CropImageOptions options = new CropImageOptions();
+        options.borderCornerColor = FieldActivity.BRAND;
         options.fixAspectRatio = false;
         options.autoZoomEnabled = false;
         options.initialCropWindowPaddingRatio = 0f;
@@ -35,6 +36,14 @@ final class SourceRegionPicker extends android.widget.FrameLayout {
             if (active != null && !active.isEmpty()) changed.accept(toSource(active));
         });
         addView(picker, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        // Keep a vertical corner drag with the cropper inside the preparation scroll view.
+        int action = event.getActionMasked();
+        getParent().requestDisallowInterceptTouchEvent(action != android.view.MotionEvent.ACTION_UP
+                && action != android.view.MotionEvent.ACTION_CANCEL);
+        return super.dispatchTouchEvent(event);
     }
 
     private Rect toSource(Rect rect) {

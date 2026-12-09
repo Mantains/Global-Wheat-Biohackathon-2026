@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.10.1 (build 16)
+
+- Frame a photo and compare upload sizes with the save action always in reach.
+- Open a spike from the photo or its list and return to the same place in Review.
+
 ## 1.10.0 (build 15)
 
 - Inspect the source resolution and choose a crop before saving the analysis JPEG.

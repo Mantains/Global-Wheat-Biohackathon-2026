@@ -21,14 +21,20 @@ final class Review {
     String target="";
     int section,projectY,photoY,pageSize=30,restoreY;
     int projectTab;
+    boolean spikeFocus, showSpikePhotos;
+    int spikeOriginTab = -1;
     boolean focusMasks=true;
     Profile.Pass previousLayer=Profile.Pass.SPIKELETS;
     Review(MainActivity a) {this.a=a;}
     void clear() {
+        spikeFocus=false;showSpikePhotos=false;spikeOriginTab=-1;
         selected.clear();pageSize=30;target="";projectTab=0;projectY=photoY=restoreY=0;
         a.highlight=-1;a.layerRecord=-1;
     }
     void save(Bundle out) {
+        out.putBoolean("showSpikePhotos",showSpikePhotos);
+        out.putBoolean("spikeFocus",spikeFocus);
+        out.putInt("spikeOriginTab",spikeOriginTab);
         out.putBoolean("focusMasks",focusMasks);
         out.putString("targetGroup",target);
         out.putLongArray("included",selected.stream().mapToLong(Long::longValue).toArray());
@@ -40,6 +46,9 @@ final class Review {
         out.putString("layer",a.layer.name());out.putString("previousLayer",previousLayer.name());
     }
     void restore(Bundle in) {
+        showSpikePhotos=in.getBoolean("showSpikePhotos");
+        spikeFocus=in.getBoolean("spikeFocus");
+        spikeOriginTab=in.getInt("spikeOriginTab",-1);
         focusMasks=in.getBoolean("focusMasks",true);
         target=in.getString("targetGroup","");
         long[] ids=in.getLongArray("included");
@@ -80,6 +89,13 @@ final class Review {
     void back() {
         if(a.highlight>=0) {
             a.highlight=-1;a.layer=previousLayer;
+            spikeFocus=false;
+            if(spikeOriginTab>=0) {
+                a.tab=spikeOriginTab;spikeOriginTab=-1;
+                a.draw(false);
+                restoreScroll(a.scroll,photoY);
+                return;
+            }
             redraw(photoY);
         } else {
             a.detail=0;a.layerRecord=-1;
@@ -89,9 +105,15 @@ final class Review {
     void open(Photo p,int view) {
         if(a.detail==0)rememberProject();
         else {target=p.options().group();selected.clear();projectTab=0;projectY=0;}
+        spikeFocus=false;spikeOriginTab=-1;
         a.detail=p.id();section=view;a.layerRecord=p.id();
         a.layer=Profile.Pass.SPIKELETS;a.highlight=-1;photoY=0;
         redraw(0);
+    }
+    void inspectSpike(int id) {
+        spikeFocus=true;
+        if(a.tab!=2) {spikeOriginTab=a.tab;a.tab=2;}
+        inspect(id);
     }
     void inspect(int idx) {
         if(a.highlight<0){photoY=a.scroll.getScrollY();previousLayer=a.layer;}
@@ -101,7 +123,7 @@ final class Review {
         if(a.detail==0) {
             a.flex(bar,a.text(a.s("Review","查看结果"),23,INK,true));
         } else {
-            String parent=a.highlight<0?a.s("Review","查看结果"):section==LIST?a.s("List","列表"):a.s("Photo","照片");
+            String parent=spikeFocus ? (spikeOriginTab>=0 ? a.s("Record","记录") : a.s("Spikes","麦穗")) : a.highlight<0?a.s("Review","查看结果"):section==LIST?a.s("List","列表"):a.s("Photo","照片");
             bar.addView(a.button("‹  "+parent,GREEN,MINT,this::back));a.gap(bar,12);
             a.flex(bar,a.text(a.s("Photo #","照片 #")+a.detail,18,INK,true));
 
@@ -135,14 +157,32 @@ final class Review {
         for(Photo p:a.photos)if(p.done())groups.computeIfAbsent(p.options().group(),k->new ArrayList<>()).add(p);
         List<Photo> runs=new ArrayList<>();
         for(Photo p:a.photos) if(p.options().perSpike && p.result().isFile()) runs.add(p);
-        if(!runs.isEmpty()) {
-            String[] labels=new String[runs.size()];
-            for(int i=0;i<runs.size();i++) {
-                Photo p=runs.get(i);
-                labels[i]="#"+p.id()+(p.plot().isEmpty() ? "" : " · "+a.s("Plot ","小区 ")+p.plotNumber())+" · "+a.label(p);
+        if (!runs.isEmpty()) {
+            String title=a.s("Spikelets per spike","逐穗小穗计数");
+            if (runs.size()==1) {
+                Photo only=runs.get(0);
+                LinearLayout entry=a.column();
+                row(entry,title,spikePhotoLabel(only),()->open(only,IMAGE));
+                a.block(entry,8);
+            } else {
+                String count=runs.size()+a.s(" photos"," 张照片");
+                TextView toggle=a.button(title+"   ·   "+count+(showSpikePhotos?"  ▴":"  ▾"),GREEN,MINT,()->{
+                    showSpikePhotos=!showSpikePhotos;
+                    a.draw(true);
+                });
+                toggle.setSelected(showSpikePhotos);
+                a.block(toggle,8);
+                if (showSpikePhotos) {
+                    LinearLayout list=a.column();
+                    for (int i=0;i<Math.min(pageSize,runs.size());i++) {
+                        Photo photo=runs.get(i);
+                        row(list,spikePhotoLabel(photo),a.label(photo),()->open(photo,IMAGE));
+                    }
+                    a.block(list,6);
+                    if (pageSize<runs.size()) a.block(a.button(a.s("More photos","更多照片"),GREEN,MINT,
+                            ()->{pageSize+=30;a.draw(true);}),6);
+                }
             }
-            a.block(a.button(a.s("Spikelets per spike","逐穗小穗计数")+" · "+runs.size()+"  ›",GREEN,MINT,
-                    ()->new AlertDialog.Builder(a).setTitle(a.s("Choose photo","选择照片")).setItems(labels,(d,i)->open(runs.get(i),LIST)).show()),8);
         }
         if(groups.isEmpty() && !runs.isEmpty()) return;
         if(groups.isEmpty()) {
@@ -213,6 +253,10 @@ final class Review {
             if(all.size()>pageSize)a.block(a.button(a.s("More photos","更多照片"),GREEN,MINT,()->{pageSize+=30;a.draw(true);}),8);
         }
     }
+    private String spikePhotoLabel(Photo p) {
+        return a.s("Photo #","照片 #")+p.id()+(p.plot().isEmpty() ? "" : "   ·   "+a.s("Plot ","小区 ")+p.plotNumber());
+    }
+
     void rawHeads(List<Photo> profiles) {
         LinearLayout panel=a.column();a.block(panel,12);
         heading(panel,a.s("Head layers in full profiles","综合分析中的麦穗图层"));
@@ -323,8 +367,9 @@ final class Review {
     }
     void photo(Photo p) {
         if (p.options().perSpike) {
-            a.block(a.text(a.s("Spikelets per spike","逐穗小穗计数")+" · #"+p.id(),22,INK,true),8);
-            if(!p.plot().isEmpty()) a.block(a.text(a.s("Plot ","小区 ")+p.plotNumber(),15,GREEN,true),4);
+            String context=p.sessionName() + (p.plot().isEmpty() ? "" : "   /   "+a.s("Plot ","小区 ")+p.plotNumber());
+            a.block(a.text(context,14,GRAY,false),8);
+            a.block(a.text(spikeFocus ? a.s("Spike ","麦穗 ")+a.highlight : a.s("Spikelets per spike","逐穗小穗计数"),24,INK,true),4);
             SpikeReview.render(a,p);
             return;
         }

@@ -21,33 +21,31 @@ final class CaptureScreen {
     }
     void render() {
         a.field.render();
-        LinearLayout targets=a.row();a.round(targets,PAPER,12);a.pad(targets,3,3);
+        LinearLayout modes=a.column();a.round(modes,PAPER,12);a.pad(modes,3,3);
+        LinearLayout targets=a.row();modes.addView(targets);
         boolean full=a.prefs.getBoolean("full",false);
         boolean perSpike=a.prefs.getBoolean("perSpike",false);
         String selected=full?"full":a.current(a.model()).group();
-        String[] options={"wheat head","wheat spikelet","full"};
-        String[] labels={s("Wheat heads","麦穗"),s("Spikelets","小穗"),s("Full profile","综合分析")};
+        String[] options={"wheat head","wheat spikelet","full","perSpike"};
+        String[] labels={s("Wheat heads","麦穗"),s("Spikelets","小穗"),s("Full profile","综合分析"),s("Spikelets per spike","逐穗小穗计数")};
         if (!ModelCatalog.get(a.model()).standard()) {
             selected = full ? "full" : "single";
-            options = new String[]{"single", "full"};
-            labels = new String[]{s("Single model","单模型"), s("Full profile","综合分析")};
+            options = new String[]{"single", "full","perSpike"};
+            labels = new String[]{s("Single model","单模型"), s("Full profile","综合分析"),s("Spikelets per spike","逐穗小穗计数")};
         }
         for(int i=0;i<options.length;i++) {
             String target=options[i];
-            boolean active=!perSpike && target.equals(selected);
-            if(i>0)a.gap(targets,3);
+            boolean active=perSpike ? target.equals("perSpike") : target.equals(selected);
+            if(i==2){a.gap(modes,3);targets=a.row();modes.addView(targets);}
+            if(i%2==1)a.gap(targets,3);
             TextView choice=a.button(labels[i],active?GREEN:INK,active?MINT:PAPER,()->{
-                SharedPreferences.Editor edit=a.prefs.edit().putBoolean("perSpike",false).putBoolean("full",target.equals("full"));
+                SharedPreferences.Editor edit=a.prefs.edit().putBoolean("perSpike",target.equals("perSpike")).putBoolean("full",target.equals("full"));
                 if(target.startsWith("wheat "))edit.putString("target",target);
                 edit.apply();a.draw(true);
             });
             a.mark(choice,active);a.pad(choice,3,6);a.flex(targets,choice);
         }
-        a.block(targets,10);
-        TextView multi=a.button(s("Count spikelets per spike","逐穗小穗计数"),perSpike?WHITE:GREEN,perSpike?GREEN:MINT,()->{
-            a.prefs.edit().putBoolean("perSpike",true).putBoolean("full",false).apply();a.draw(true);
-        });
-        a.mark(multi,perSpike);a.block(multi,4);
+        a.block(modes,10);
         LinearLayout models=a.row();
         if(perSpike) {
             a.flex(models,a.text(s("SPROUT 2 · Detect spikes, then count spikelets in each spike.",

@@ -13,7 +13,7 @@ import java.util.concurrent.FutureTask;
 
 /** Exercise both real dialog windows with a synthetic value. Never save settings or open the vault. */
 final class SettingsMirrorChecks {
-    static void verify(Instrumentation test) throws Exception {
+    static void verify(Instrumentation test, boolean evidence) throws Exception {
         if (Build.VERSION.SDK_INT < 29) throw new IllegalStateException("Window inspection needs Android 10+");
         Instrumentation.ActivityMonitor monitor = test.addMonitor(MainActivity.class.getName(), null, false);
         MainActivity a;
@@ -47,7 +47,8 @@ final class SettingsMirrorChecks {
             });
             test.runOnMainSync(check);
             check.get();
-            PreflightChecks.verify(test, a);
+            PreflightChecks.verify(test, a, evidence);
+            ReviewScreenChecks.verify(test, a, evidence);
         } finally {
             test.runOnMainSync(a::finish);
         }

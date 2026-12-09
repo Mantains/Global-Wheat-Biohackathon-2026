@@ -9,6 +9,12 @@
 | The researcher samples the next plot | Advance after saving, or keep the same plot to take another view. | The next visit can be resumed offline. A rerun of an existing record consumes no plot. |
 | A reviewer checks a multi-spike photo | Open the analysis, choose a detected spike, then inspect its spikelets. | Each spikelet has a parent spike. A spike with a completed empty result has a count of zero. A missing result remains pending. |
 
+## On the phone
+
+In **Prepare photo**, drag a corner or tap **Crop coordinates**. Choose **Fast** or **High resolution** to see the upload dimensions. **Full image** restores the original frame. **Save photo** confirms the displayed region and plot.
+
+In **Review**, open a **Spikelets per spike** photo. Tap a numbered spike on the image or choose its row to inspect the spikelet crops, sizes and available scores. Tap **‹ Spikes** or use Android Back to return to the photo. **Pending analysis** means that the spike has no saved spikelet result yet.
+
 ## Analysis contract
 
 The multi-spike workflow uses the gateway's SPROUT 2 instance model with the prompt `wheat head` on the analysis JPEG. For each detected spike it submits a crop using the prompt `wheat spikelet`. A photo with four detected spikes therefore needs five successful inference requests. The queue controls when these requests may run. Review uses the saved responses.
