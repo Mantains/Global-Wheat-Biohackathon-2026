@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.view.View;
+import android.widget.CheckBox;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -32,16 +33,18 @@ final class ReviewScreenChecks {
                         + "{\"idx\":8,\"bbox\":[100,680,240,350]}"));
                 File child = SpikeRun.child(photo.result(), 1);
                 Files.createDirectories(child.toPath().getParent());
-                Files.write(child.toPath(), objects("{\"idx\":7,\"bbox\":[85,290,115,130],\"score\":0.83}"));
+                Files.write(child.toPath(), objects("{\"idx\":7,\"bbox\":[85,290,115,130],\"score\":0.83,\"rle\":{\"size\":[440,270],\"counts\":\"PoZ1`Y4PhT2\"}}"));
                 test.runOnMainSync(() -> {
                     a.db=fixture; a.project=1; a.library.session=trial; a.tab=2; a.detail=0; a.chinese=false;
                     a.draw(false);
                 });
                 clickRow(test,a,"Spikelets per spike");
                 await(test,a,"Choose a spike");
+                checkLayers(test,a,"Detected spikes",false,true,false);
                 if(evidence) capture(test,a,"spikes");
                 clickRow(test,a,"Spike 1");
                 await(test,a,"115 × 130 px   ·   Score 83%");
+                checkLayers(test,a,"Spikelet detections",true,true,true);
                 if(evidence) capture(test,a,"spikelets");
                 test.runOnMainSync(a::onBackPressed);
                 await(test,a,"Choose a spike");
@@ -52,6 +55,7 @@ final class ReviewScreenChecks {
                 Files.write(SpikeRun.child(photo.result(),2).toPath(), objects(""));
                 clickRow(test,a,"Spike 2");
                 await(test,a,"0 spikelets");
+                checkLayers(test,a,"Spikelet detections",false,false,false);
             } finally {
                 test.runOnMainSync(() -> {
                     a.db=originalDb; a.project=project; a.library.session=session; a.chinese=chinese;
@@ -60,6 +64,33 @@ final class ReviewScreenChecks {
                 fixture.delete(fixture.photos(1));
             }
         } finally { original.delete(); }
+    }
+
+    private static void checkLayers(Instrumentation test, MainActivity a, String description,
+                                    boolean mask, boolean boxes, boolean score) throws Exception {
+        FutureTask<Void> verify = new FutureTask<>(() -> {
+            java.util.ArrayList<View> overlays = new java.util.ArrayList<>();
+            a.root.findViewsWithText(overlays,description,View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            Overlay overlay = (Overlay)overlays.get(0);
+            String[] labels = {"Mask","Boxes","Score"};
+            boolean[] expected = {mask,boxes,score};
+            for (int i=0; i<labels.length; i++) {
+                CheckBox check = (CheckBox)PreflightChecks.find(a.root,labels[i]);
+                if (check == null || check.isEnabled() != expected[i] || check.isChecked() != expected[i])
+                    throw new AssertionError("Wrong layer state: "+labels[i]);
+                if (expected[i]) {
+                    check.performClick();
+                    if (overlay.mask != (mask && i!=0) || overlay.box != (boxes && i!=1) || overlay.score != (score && i!=2))
+                        throw new AssertionError("Layer toggle affected the wrong overlay: "+labels[i]);
+                    check.performClick();
+                    if (overlay.mask != mask || overlay.box != boxes || overlay.score != score)
+                        throw new AssertionError("Layer was not restored: "+labels[i]);
+                }
+            }
+            return null;
+        });
+        test.runOnMainSync(verify);
+        verify.get();
     }
 
     private static byte[] objects(String items) {

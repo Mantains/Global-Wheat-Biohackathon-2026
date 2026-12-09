@@ -13,7 +13,7 @@
 
 In **Prepare photo**, drag a corner or tap **Crop coordinates**. Choose **Fast** or **High resolution** to see the upload dimensions. **Full image** restores the original frame. **Save photo** confirms the displayed region and plot.
 
-In **Review**, open a **Spikelets per spike** photo. Tap a numbered spike on the image or choose its row to inspect the spikelet crops, sizes and available scores. Tap **‹ Spikes** or use Android Back to return to the photo. **Pending analysis** means that the spike has no saved spikelet result yet.
+In **Review**, open a **Spikelets per spike** photo. Under either preview, toggle **Mask**, **Boxes** or **Score**. Boxes include the detection numbers. Unavailable layers are dimmed. Tap a spike on the image or choose its row to inspect the spikelet crops, sizes and available scores. Tap **‹ Spikes** or use Android Back to return to the photo. **Pending analysis** means that the spike has no saved spikelet result yet.
 
 ## Analysis contract
 

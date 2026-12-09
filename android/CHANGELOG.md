@@ -4,6 +4,10 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.10.2 (build 17)
+
+- Turn masks, boxes and scores on or off when reviewing a photo or an individual spike.
+
 ## 1.10.1 (build 16)
 
 - Frame a photo and compare upload sizes with the save action always in reach.

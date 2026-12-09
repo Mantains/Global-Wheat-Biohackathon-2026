@@ -63,6 +63,12 @@ final class SpikeReview {
                         overlay.setClipToOutline(true);
                         panel.addView(overlay, -1, a.dp(Math.min(320, Math.max(200,
                                 a.getResources().getConfiguration().screenHeightDp / 3))));
+                        if (data != null) {
+                            LinearLayout layers = a.row();
+                            a.gap(panel, 8);
+                            panel.addView(layers);
+                            OverlayControls.bind(a, layers, overlay, true);
+                        }
                     }
                     if (focus == null) spikes(a, panel, image, spikes);
                     else children(a, panel, image, focus);

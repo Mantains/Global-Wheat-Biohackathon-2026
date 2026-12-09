@@ -540,27 +540,7 @@ public class MainActivity extends FieldActivity {
                         if (!data.warnings.isEmpty()) extra.addView(text(data.warnings,14,RED,false));
                         return;
                     }
-                    String[] names={s("Mask","掩膜"),s("Boxes","边框"),s("Score","分数")};
-                    for(int i=0;i<3;i++) {
-                        int layer=i;
-                        CheckBox check=new CheckBox(this);
-                        if((layer==0 && masks==null) || (layer==2 && data.heads.stream().noneMatch(head->head.score()!=null))) {
-                            check.setEnabled(false);
-                            check.setAlpha(0.5f);
-                        }
-                        boolean dense=onHit!=null && focus<0 && data.heads.size()>5 && !prefs.getBoolean("denseLabels",false);
-                        if(dense && layer==2)overlay.score=false;
-                        if(dense && layer==1)overlay.box=false;
-                        check.setChecked(check.isEnabled() && (!dense || layer==0));
-                        check.setText(names[i]);check.setMinHeight(dp(48));
-                        check.setOnCheckedChangeListener((v,on)->{
-                            if(layer==0)overlay.mask=on;
-                            if(layer==1)overlay.box=on;
-                            if(layer==2)overlay.score=on;
-                            overlay.invalidate();
-                        });
-                        flex(layers,check);
-                    }
+                    OverlayControls.bind(this, layers, overlay, onHit != null && focus < 0);
                     if(!legend.isEmpty()) {
                         LinearLayout key=column();round(key,DEEP,12);pad(key,12,8);
                         for(int i=0;i<legend.size();i++)key.addView(text("●  "+legend.get(i),14,Overlay.color(data.heads.get(i),palette),true));
