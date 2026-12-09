@@ -35,3 +35,5 @@ adb shell am instrument -w -e gallery true org.globalwheat.field.test/org.global
 ```
 
 Look for both `gallery=passed` and `library=passed`. The test writes a synthetic image via FileProvider, publishes it in Pictures/WheatField, checks a Fast-to-High rebuild, SAM geometry, batch rollback and original integrity after record deletion before removing its own gallery entry. No analysis job is scheduled. Separately check the camera app on the target device. Cancel once and confirm no new entry appears, then accept one photo and check the album and the selected session.
+
+On Android 10 or later, pass `-e settings true` to the instrumentation command to check screen sharing. This opens Settings, verifies that only the key editor blocks capture, applies a synthetic value and cancels Settings without saving. Look for `settings=passed`.

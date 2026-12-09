@@ -4,6 +4,10 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.9.1 (build 14)
+
+- Share Settings on a projector or video call. The team key editor stays hidden from screenshots and screen sharing.
+
 ## 1.9.0 (build 13)
 
 - Choose which of the 15 reviewed gateway models appear in the model picker. Keep three familiar models as defaults. Full profile remains a separate workflow.

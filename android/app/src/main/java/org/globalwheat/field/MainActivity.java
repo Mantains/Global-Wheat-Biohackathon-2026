@@ -753,13 +753,8 @@ public class MainActivity extends Activity {
         CheckBox focus=preference(panel,s("Highlight masks in previews","在缩略图突出目标掩膜"),"focus",true);
         CheckBox dense=preference(panel,s("Show boxes and scores on dense images","密集图像也显示边框和分数"),"denseLabels",false);
         gap(panel,8);panel.addView(text(s("Uploads","上传"),14,GREEN,true));
-        panel.addView(text(s("Team key  /  ","团队密钥  /  ")+(prefs.contains("secret")?s("Configured","已配置"):s("Not set","未设置")),14,INK,true));
+        TeamKeySetting key = new TeamKeySetting(this, panel, prefs.contains("secret"));
         if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),14,RED,false));
-        EditText key=new EditText(this);
-        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setSingleLine();key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        key.setHint(prefs.contains("secret")?s("Leave blank to keep current key","留空保留现有密钥"):s("Enter X-API-Key","输入 X-API-Key"));
-        panel.addView(key);
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
         if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
         gap(panel,12);panel.addView(text("WheatField  "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")",14,GRAY,false));
@@ -769,16 +764,13 @@ public class MainActivity extends Activity {
             .setNeutralButton(prefs.contains("secret")?s("Clear key","清除密钥"):null,(d,w)->{
                 try { Vault.save(this,"");draw(true); }catch(Exception e){toast(s("Could not clear the key.","无法清除密钥。"));}
             }).setPositiveButton(s("Save","保存"),null).create();
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d -> key.discard());
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            String value=key.getText().toString().trim();
+            String value=key.replacement();
             boolean changed=!value.isEmpty();
             try {
-                if(changed) {
-                    if(!value.matches("[!-~]+")) {key.setError(s("Enter only the key value.","请只输入密钥值。"));return;}
-                    Vault.save(this,value);
-                }
+                if(changed) Vault.save(this,value);
                 boolean start=auto.isChecked() && (changed || !automatic());
                 SharedPreferences.Editor edit=prefs.edit().putString("language",codes[languages.getSelectedItemPosition()])
                     .putBoolean("oldest",oldest.isChecked()).putBoolean("denseLabels",dense.isChecked())
