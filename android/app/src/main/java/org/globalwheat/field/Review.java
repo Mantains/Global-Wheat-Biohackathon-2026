@@ -456,6 +456,9 @@ final class Review {
             }
             panel.addView(labels);
         }
+        if (!p.full() && !item.isNull("category")) {
+            panel.addView(a.text(a.s("Predicted class · ","预测类别 · ") + item.optString("category"),16,GREEN,true));
+        }
         heading(panel,a.s("Measurements","测量数据"));
         panel.addView(a.text(measure(item),15,INK,true));
         panel.addView(a.text(a.s("Box [x, y, width, height] in pixels\n","边框 [x, y, 宽, 高]（像素）\n")+item.optJSONArray("bbox"),14,GRAY,false));

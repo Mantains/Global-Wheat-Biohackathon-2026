@@ -16,7 +16,7 @@ final class Export {
     }
     static void write(OutputStream stream, String project, List<Store.Photo> photos) throws Exception {
         StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc,processing_mode,max_long_edge,jpeg_quality,estimated_count,capture_id,plot_id,plot_number,plot_metadata_json,source_width,source_height,crop_left,crop_top,crop_right,crop_bottom\r\n");
-        StringBuilder items = new StringBuilder("photo_id,idx,x,y,width,height,score,area_px\r\n");
+        StringBuilder items = new StringBuilder("photo_id,idx,x,y,width,height,score,area_px,category\r\n");
         StringBuilder traits=new StringBuilder(Profile.csvHeader());
         StringBuilder spikes = new StringBuilder("capture_id,record_id,spike_id,detector_idx,x,y,width,height,score,crop_left,crop_top,crop_width,crop_height,state,spikelets\r\n");
         StringBuilder children = new StringBuilder("capture_id,record_id,spike_id,spikelet_idx,x_in_spike,y_in_spike,x_in_photo,y_in_photo,width,height,score\r\n");
@@ -72,7 +72,8 @@ final class Export {
                     items.append(p.id()).append(',').append(obj.getInt("idx"));
                     for(int j=0;j<4;j++) items.append(',').append(b.getDouble(j));
                     items.append(',').append(obj.isNull("score")?"":String.valueOf(obj.getDouble("score")))
-                        .append(',').append(obj.isNull("area")?"":String.valueOf(obj.getDouble("area"))).append("\r\n");
+                        .append(',').append(obj.isNull("area")?"":String.valueOf(obj.getDouble("area")))
+                        .append(',').append(obj.isNull("category") ? "" : csv(obj.getString("category"))).append("\r\n");
                 }
             }
             if(workflows) {

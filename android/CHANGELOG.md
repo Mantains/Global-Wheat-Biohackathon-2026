@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.11.0 (build 18)
+
+- Choose either GWHS Mask2Former model to inspect a single ear and adjust its confidence threshold.
+- See predicted classes in object details and export their exact labels in objects.csv.
+
 ## 1.10.2 (build 17)
 
 - Turn masks, boxes and scores on or off when reviewing a photo or an individual spike.
