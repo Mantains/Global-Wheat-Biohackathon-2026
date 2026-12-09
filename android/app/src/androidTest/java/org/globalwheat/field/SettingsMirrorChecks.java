@@ -47,6 +47,7 @@ final class SettingsMirrorChecks {
             });
             test.runOnMainSync(check);
             check.get();
+            PreflightChecks.verify(test, a);
         } finally {
             test.runOnMainSync(a::finish);
         }

@@ -21,6 +21,8 @@ public class LibraryChecks extends Instrumentation {
         try {
             verify(getTargetContext());
             report.putString("library","passed");
+            FieldSamplingChecks.verify(getTargetContext());
+            report.putString("fieldSampling","passed");
             if(testGallery) {
                 GalleryChecks.verify(getTargetContext());
                 report.putString("gallery","passed");
@@ -49,6 +51,15 @@ public class LibraryChecks extends Instrumentation {
                 check(row.getInt(3) == 7 && row.getString(4).equals("plot"));
                 check(row.getString(5).isEmpty() && row.getString(6).isEmpty());
                 check(row.isNull(7) && row.isNull(8) && !row.moveToNext());
+            }
+            // Simulate the published 1.9 database before the next field collection.
+            old.execSQL("CREATE TABLE sessions(id INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER NOT NULL, name TEXT NOT NULL)");
+            old.execSQL("INSERT INTO sessions VALUES (3,2,'Morning')");
+            helper.onUpgrade(old, 4, 5);
+            try (android.database.Cursor row = old.rawQuery(
+                    "SELECT COALESCE(capture_id,id),session,analyzed,heads,note FROM photos WHERE id=4", null)) {
+                check(row.moveToFirst() && row.getLong(0) == 4 && row.getLong(1) == 3);
+                check(row.getLong(2) == 200 && row.getInt(3) == 7 && row.getString(4).equals("plot"));
             }
         }
     }

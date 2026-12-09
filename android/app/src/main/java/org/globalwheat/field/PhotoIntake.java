@@ -23,6 +23,13 @@ final class PhotoIntake {
     private Parameters options;
     private ImageSettings processing;
     private File cameraFile;
+    private static final int PREFLIGHT = 45;
+    private ArrayList<String> pending = new ArrayList<>();
+    private FieldRoute.Ticket ticket;
+    private String token;
+    private boolean committing;
+    private SourceCrop confirmed;
+    private boolean advance;
     int unsaved;
 
     PhotoIntake(MainActivity activity) { a=activity; }
@@ -36,6 +43,16 @@ final class PhotoIntake {
         state.putString("options",options.json());
         state.putInt("captureEdge", processing.longEdge());
         state.putInt("captureQuality", processing.quality());
+        state.putStringArrayList("pendingIntake",new ArrayList<>(pending));
+        state.putString("intakeToken",token);
+        state.putBoolean("intakeCommitting",committing);
+        state.putBoolean("plotAdvance",advance);
+        if(confirmed != null) state.putString("confirmedCrop",confirmed.pack());
+        if(ticket != null) {
+            state.putString("routeRev",ticket.revision()); state.putInt("routeIndex",ticket.index());
+            state.putInt("routeTotal",ticket.total()); state.putString("routePlot",ticket.plot());
+            state.putString("routeMeta",ticket.metadata());
+        }
         if(cameraFile!=null)state.putString("camera",cameraFile.getPath());
     }
     void restore(Bundle state) {
@@ -45,6 +62,12 @@ final class PhotoIntake {
         options=Parameters.read(state.getString("model"),state.getString("options","{}"));
         processing = new ImageSettings(state.getInt("captureEdge", options.full ? 3072 : 1008),
                 state.getInt("captureQuality", 93));
+        if(state.getStringArrayList("pendingIntake") != null) pending=state.getStringArrayList("pendingIntake");
+        token=state.getString("intakeToken");
+        ticket=new FieldRoute.Ticket(state.getString("routeRev",""),state.getInt("routeIndex"),state.getInt("routeTotal"),
+                state.getString("routePlot",""),state.getString("routeMeta",""));
+        committing=state.getBoolean("intakeCommitting");
+        confirmed=SourceCrop.unpack(state.getString("confirmedCrop")); advance=state.getBoolean("plotAdvance");
         String path=state.getString("camera");
         if(path!=null)cameraFile=new File(path);
     }
@@ -64,12 +87,21 @@ final class PhotoIntake {
     private void launch(Intent intent,int code) {
         project=a.project;
         session=a.library.session;
-        options=a.prefs.getBoolean("full",false)?Parameters.profile():a.current(a.model());
-        processing = ImagePreferences.read(a.prefs, options.full);
+        ticket = a.field.current(session);
+        options=a.capture.request();
+        processing = ImagePreferences.read(a.prefs, options.full || options.perSpike);
         a.startActivityForResult(intent,code);
     }
     private boolean promptReady() {
-        if (a.prefs.getBoolean("full",false)) return true;
+        if(options != null || committing) {
+            a.toast(s("Finish the current photo first.","请先完成当前照片。")); return false;
+        }
+        FieldRoute.Ticket t = a.field.current(a.library.session);
+        if(t.total()>0 && t.index()>=t.total()) {
+            a.toast(s("Sampling is complete. Choose a plot to take another photo.","采样已完成，请选择小区以继续拍摄。"));
+            a.field.choose(a.library.session); return false;
+        }
+        if (a.capture.request().full || a.capture.request().perSpike) return true;
         Parameters request = a.current(a.model());
         if (!request.needsInput() || request.spec().output() == ModelCatalog.Output.COUNT) return true;
         a.configure(request.model, null);
@@ -104,70 +136,87 @@ final class PhotoIntake {
         }
     }
     void result(int request,int result,Intent data) {
-        if(request!=CAMERA && request!=PICK)return;
-        File source=cameraFile;
-        Parameters selected=options;
-        ImageSettings settings=processing;
-        long target=project,batch=session;
-        cameraFile=null;
-        options=null;
-        if(result!=Activity.RESULT_OK) {
-            if(source!=null)source.delete();
+        if (request == PREFLIGHT) {
+            if (options == null || pending.isEmpty()) return;
+            if(result==Activity.RESULT_CANCELED && pending.size()>1) pending.subList(1,pending.size()).clear();
+            confirmed = result == Activity.RESULT_OK && data != null ? SourceCrop.unpack(data.getStringExtra("crop")) : null;
+            advance = data != null && data.getBooleanExtra("advance",true);
+            if (confirmed != null) processing = new ImageSettings(data.getIntExtra("edge",1008),data.getIntExtra("quality",93));
+            committing = true;
+            commit();
             return;
         }
-        if(selected==null)return;
-        if(request==CAMERA) {
-            if(source==null)return;
-            io.execute(()->acceptCamera(source,target,batch,selected,settings));
-        } else if(data!=null) {
-            List<Uri> uris=new ArrayList<>();
-            ClipData clip=data.getClipData();
-            if(clip!=null)for(int i=0;i<clip.getItemCount();i++)uris.add(clip.getItemAt(i).getUri());
-            else if(data.getData()!=null)uris.add(data.getData());
-            if(uris.isEmpty())return;
-            a.toast(s("Processing ","正在处理 ")+uris.size()+s(" photos"," 张照片"));
-            io.execute(()->{
-                int ok = 0;
-                int unlinked = 0;
-                for (Uri uri : uris) {
-                    OriginalLink link = OriginalLink.retain(a, uri, true);
-                    if (add(target, batch, uri, selected, settings, link)) {
-                        ok++;
-                        if (!link.available()) unlinked++;
-                    }
+        if (request != CAMERA && request != PICK) return;
+        if (result != Activity.RESULT_OK || options == null) {
+            if (cameraFile != null) cameraFile.delete();
+            clear(); return;
+        }
+        if (request == CAMERA) {
+            if (cameraFile == null || !OriginalAlbum.valid(cameraFile)) {
+                if(cameraFile != null && cameraFile.length()==0)cameraFile.delete();
+                clear(); a.toast(s("The camera returned no readable image.","相机没有返回可读取的图片。")); return;
+            }
+            try { cameraFile=OriginalAlbum.confirm(cameraFile); }
+            catch(IOException e) { a.toast(s("Cannot prepare the original. Check storage.","无法准备原图，请检查存储空间。")); clear(); return; }
+            pending.add(FileProvider.getUriForFile(a,a.getPackageName()+".photos",cameraFile).toString());
+        } else if (data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null) for (int i=0;i<clip.getItemCount();i++) pending.add(clip.getItemAt(i).getUri().toString());
+            else if(data.getData()!=null) pending.add(data.getData().toString());
+        }
+        inspect();
+    }
+
+    private void inspect() {
+        if(pending.isEmpty()) { clear(); return; }
+        if(ticket.total()>0 && ticket.index()>=ticket.total()) {
+            clear(); a.toast(s("All plots completed. Import remaining photos into another plot or session.",
+                    "全部小区已采完。请为余下照片选择小区或其他批次。")); return;
+        }
+        token=java.util.UUID.randomUUID().toString();
+        Intent preview=new Intent(a,PreflightActivity.class).setData(Uri.parse(pending.get(0)))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .putExtra("zh",a.chinese).putExtra("plot",FieldPlan.number(ticket.plot(),ticket.metadata())).putExtra("edge",processing.longEdge())
+                .putExtra("quality",processing.quality());
+        a.startActivityForResult(preview,PREFLIGHT);
+    }
+
+    void resumeCommit() { if(committing && options!=null && !pending.isEmpty()) commit(); }
+
+    private void commit() {
+        Uri uri=Uri.parse(pending.get(0));
+        File original=cameraFile;
+        io.execute(() -> {
+            String error=null;
+            try {
+                if (confirmed!=null && !a.db.hasIntake(token)) {
+                    OriginalLink link=OriginalLink.retain(a,original==null ? uri : Uri.fromFile(original),original==null);
+                    a.db.add(project,session,uri,options,processing,link,confirmed,ticket,advance,token);
+                    Upload.schedule(a);
                 }
-                if(ok>0)Upload.schedule(a);
-                String message = s("Saved ", "已保存 ") + ok + " / " + uris.size();
-                if (ok != uris.size()) message += s(". Check formats and storage.", "。请检查格式和存储空间。");
-                if (unlinked > 0) message += s(" Originals not linked: ", " 未关联原图数量：") + unlinked;
-                finish(message);
+            } catch (IOException | RuntimeException e) {
+                error=s("Photo was not saved. Check the current plot and available storage.",
+                        "照片未保存，请检查当前小区和可用存储空间。");
+            }
+            if (original!=null && original.isFile()) {
+                Uri published=publish(original);
+                if(published!=null) { a.db.albumSaved(original,published); original.delete(); }
+            }
+            String message=error;
+            a.runOnUiThread(() -> {
+                if(a.isDestroyed())return;
+                pending.remove(0); cameraFile=null; committing=false; confirmed=null;
+                if(message!=null){ clear(); a.toast(message); }
+                else {
+                    if(options!=null && !pending.isEmpty())ticket=a.field.current(session);
+                    inspect();
+                }
+                checkOriginals(); a.draw(true);
             });
-        }
+        });
     }
-    private boolean add(long target,long batch,Uri uri,Parameters selected, ImageSettings settings, OriginalLink link) {
-        try { a.db.add(target,batch,uri,selected,settings,link);return true; }
-        catch(IOException | RuntimeException e) { return false; }
-    }
-    private void acceptCamera(File source,long target,long batch,Parameters selected, ImageSettings settings) {
-        if(!OriginalAlbum.valid(source)) {
-            if(source.length()==0)source.delete();
-            finish(s("The camera returned no readable image.","相机没有返回可读取的图片。"));
-            return;
-        }
-        File original;
-        try { original=OriginalAlbum.confirm(source); }
-        catch(IOException e) { original=source; }
-        Uri published = publish(original);
-        boolean saved = published != null;
-        Uri local = Uri.fromFile(original);
-        OriginalLink link = OriginalLink.retain(a, saved ? published : local, false);
-        boolean added = add(target, batch, local, selected, settings, link);
-        if(saved)original.delete();
-        if(added)Upload.schedule(a);
-        if(!saved)finish(added?s("Record saved. Original still waiting for Gallery.","记录已保存，原图尚未保存到相册。"):
-                s("Check storage. Original kept in the app.","请检查存储空间，原图已暂存在应用内。"));
-        else finish(added?s("Original saved to Pictures/WheatField.","原图已保存至 Pictures/WheatField。"):
-                s("Original saved to Gallery. Import it again to create a record.","原图已存入相册，请从相册重新导入以创建记录。"));
+    private void clear() {
+        options=null; cameraFile=null; pending.clear(); committing=false; confirmed=null; token=null;
     }
     private Uri publish(File file) {
         try { return OriginalAlbum.publish(a,file); }

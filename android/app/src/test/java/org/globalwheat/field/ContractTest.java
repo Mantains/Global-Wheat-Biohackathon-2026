@@ -53,6 +53,7 @@ public class ContractTest {
             ZipInputStream in=new ZipInputStream(new ByteArrayInputStream(out.toByteArray()));
             for(ZipEntry e;(e=in.getNextEntry())!=null;)entries.put(e.getName(),new String(in.readAllBytes()));
             assertEquals(4,entries.size());
+            assertTrue(entries.get("records.csv").split("\r\n", 2)[0].contains("capture_id"));
             assertTrue(entries.get("records.csv").contains(",high,3072,93"));
             assertFalse(entries.get("records.csv").contains("content://private"));
             assertFalse(entries.get("records.csv").contains("private-fingerprint"));

@@ -15,9 +15,12 @@ final class Export {
         return "\"" + text.replace("\"","\"\"") + "\"";
     }
     static void write(OutputStream stream, String project, List<Store.Photo> photos) throws Exception {
-        StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc,processing_mode,max_long_edge,jpeg_quality,estimated_count\r\n");
+        StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc,processing_mode,max_long_edge,jpeg_quality,estimated_count,capture_id,plot_id,plot_number,plot_metadata_json,source_width,source_height,crop_left,crop_top,crop_right,crop_bottom\r\n");
         StringBuilder items = new StringBuilder("photo_id,idx,x,y,width,height,score,area_px\r\n");
         StringBuilder traits=new StringBuilder(Profile.csvHeader());
+        StringBuilder spikes = new StringBuilder("capture_id,record_id,spike_id,detector_idx,x,y,width,height,score,crop_left,crop_top,crop_width,crop_height,state,spikelets\r\n");
+        StringBuilder children = new StringBuilder("capture_id,record_id,spike_id,spikelet_idx,x_in_spike,y_in_spike,x_in_photo,y_in_photo,width,height,score\r\n");
+        boolean workflows=false;
         boolean profiles=false;
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(stream))) {
             for (Store.Photo p : photos) {
@@ -35,10 +38,17 @@ final class Export {
             rows.append(',');
             if (p.done() && p.options().spec().output() == ModelCatalog.Output.COUNT)
                 rows.append(new JSONObject(Profile.read(p.result())).getDouble("count"));
+            rows.append(',').append(p.captureId()).append(',').append(csv(p.plot())).append(',').append(csv(p.plotNumber())).append(',').append(csv(p.plotMetadata())).append(',');
+            if (p.crop() != null) rows.append(p.crop().pack());
+            else rows.append(",,,,,");
             rows.append("\r\n");
                 zip.putNextEntry(new ZipEntry(name+".jpg"));
                 Files.copy(p.file().toPath(),zip);
                 zip.closeEntry();
+                if(p.options().perSpike) {
+                    workflows=true;
+                    if(p.result().isFile()) writeSpikes(zip,p,spikes,children);
+                }
                 if(p.full()) {
                     profiles=true;
                     String path="profiles/"+p.id()+"/";
@@ -65,9 +75,33 @@ final class Export {
                         .append(',').append(obj.isNull("area")?"":String.valueOf(obj.getDouble("area"))).append("\r\n");
                 }
             }
+            if(workflows) {
+                entry(zip,"spikes.csv",spikes.toString().getBytes(StandardCharsets.UTF_8));
+                entry(zip,"spikelet_instances.csv",children.toString().getBytes(StandardCharsets.UTF_8));
+            }
             if(profiles)entry(zip,"spikelets.csv",traits.toString().getBytes(StandardCharsets.UTF_8));
             entry(zip,"records.csv",rows.toString().getBytes(StandardCharsets.UTF_8));
             entry(zip,"objects.csv",items.toString().getBytes(StandardCharsets.UTF_8));
+        }
+    }
+    private static void writeSpikes(ZipOutputStream zip,Store.Photo p,StringBuilder spikes,StringBuilder children) throws Exception {
+        String folder="spike-runs/"+p.id()+"/";
+        entry(zip,folder+"detector.json",Files.readAllBytes(p.result().toPath()));
+        for(SpikeResults.Spike spike : SpikeResults.read(p)) {
+            Prediction.Head h=spike.head();
+            android.graphics.Rect box=spike.box();
+            String key=p.captureId()+","+p.id()+","+spike.id()+",";
+            spikes.append(key).append(h.idx()).append(',').append(h.x()).append(',').append(h.y()).append(',')
+                    .append(h.w()).append(',').append(h.h()).append(',').append(h.score()==null?"":h.score()).append(',')
+                    .append(box.left).append(',').append(box.top).append(',').append(box.width()).append(',').append(box.height());
+            if(spike.spikelets()==null) { spikes.append(",pending,\r\n"); continue; }
+            spikes.append(",done,").append(spike.spikelets().heads.size()).append("\r\n");
+            entry(zip,folder+"spike-"+spike.id()+".json",Files.readAllBytes(SpikeRun.child(p.result(),spike.id()).toPath()));
+            for(Prediction.Head child : spike.spikelets().heads)
+                children.append(key).append(child.idx()).append(',').append(child.x()).append(',').append(child.y())
+                        .append(',').append(box.left+child.x()).append(',').append(box.top+child.y())
+                        .append(',').append(child.w()).append(',').append(child.h()).append(',')
+                        .append(child.score()==null?"":child.score()).append("\r\n");
         }
     }
     private static void entry(ZipOutputStream zip,String path,byte[] content) throws IOException {

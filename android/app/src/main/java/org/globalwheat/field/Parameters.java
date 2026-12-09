@@ -9,7 +9,10 @@ final class Parameters {
     private final Map<String,Object> extra;
     static final int[] SIZES={672,784,896,1008};
     final String model, prompt, boxes, points;
-    final boolean full;
+    final boolean full, perSpike;
+    static Parameters spikeWorkflow() {
+        return new Parameters(Gateway.SPROUT,"wheat head",0.31,1008,64,"","",false,true);
+    }
     static Parameters profile() {
         return new Parameters(Gateway.SPROUT,"wheat spikelet",0.31,1008,64,"","",true);
     }
@@ -21,7 +24,7 @@ final class Parameters {
 
     private Parameters(ModelCatalog.Spec spec, JSONObject json) {
         model = spec.id();
-        full = false;
+        full = false; perSpike = false;
         extra = spec.parse(json);
         prompt = (String) extra.getOrDefault("prompt", "");
         boxes = (String) extra.getOrDefault("boxes", "");
@@ -45,6 +48,7 @@ final class Parameters {
             JSONObject obj=new JSONObject(json);
             ModelCatalog.Spec spec = ModelCatalog.get(model);
             if (!spec.standard()) return new Parameters(spec, obj);
+            if("spike-spikelets-v1".equals(obj.optString("workflow")))return spikeWorkflow();
             if(obj.optBoolean("full_profile",false))return profile();
             return new Parameters(model,obj.optString("prompt",obj.has("boxes")||obj.has("points")?"":"wheat head"),
                     obj.optDouble("confidence_threshold",0.31),obj.optInt("imgsz",1008),
@@ -55,7 +59,10 @@ final class Parameters {
         this(model,prompt,threshold,size,limit,boxes,points,false);
     }
     private Parameters(String model,String prompt,double threshold,int size,int limit,String boxes,String points,boolean full) {
-        this.full=full;
+        this(model,prompt,threshold,size,limit,boxes,points,full,false);
+    }
+    private Parameters(String model,String prompt,double threshold,int size,int limit,String boxes,String points,boolean full,boolean perSpike) {
+        this.full=full; this.perSpike=perSpike;
         if(!ModelCatalog.get(model).standard())throw new IllegalArgumentException("Use catalog controls");
         extra = Collections.emptyMap();
         this.model=model;
@@ -117,6 +124,7 @@ final class Parameters {
         try {
             JSONObject obj=new JSONObject(fields());
             if(full)obj.put("full_profile",true);
+            if(perSpike)obj.put("workflow","spike-spikelets-v1");
             if(!boxes.isEmpty())obj.put("boxes",new JSONArray(boxes));
             if(!points.isEmpty())obj.put("points",new JSONArray(points));
             return obj.toString();
@@ -154,6 +162,7 @@ final class Parameters {
             }
             return extra.isEmpty() ? spec().en() : summary.toString();
         }
+        if(perSpike)return "SPROUT 2 / wheat head → wheat spikelet";
         if(full)return "Full profile  /  SPROUT 2  /  8 passes";
         String target=prompt.isEmpty()?"Examples only":prompt;
         if(model.equals(Gateway.SAM))return target+"  /  "+size+" px  /  ≥ "+threshold+

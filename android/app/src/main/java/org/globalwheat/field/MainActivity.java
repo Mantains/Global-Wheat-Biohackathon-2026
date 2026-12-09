@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     final ModelPicker modelPicker = new ModelPicker(this);
     final ProcessingDialog processing = new ProcessingDialog(this);
     final CaptureScreen capture=new CaptureScreen(this);
+    final FieldCapture field = new FieldCapture(this);
     final PhotoIntake intake=new PhotoIntake(this);
     int tab, limit=30;
     volatile int generation;
@@ -117,7 +118,7 @@ public class MainActivity extends Activity {
         review.focusMasks=prefs.getBoolean("focus",true);
         if(state!=null) {
             exportProject=state.getLong("exportProject");
-            intake.restore(state);
+            field.restore(state);intake.restore(state);
             library.all=state.getBoolean("allSessions");
             library.kind=state.getString("kind");
             limit=state.getInt("limit",30);
@@ -138,13 +139,13 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         draw(false);
-        intake.checkOriginals();
+        intake.checkOriginals();intake.resumeCommit();
 
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong("exportProject",exportProject);
-        intake.save(out);
+        field.save(out);intake.save(out);
         out.putBoolean("allSessions",library.all);
         out.putString("kind",library.kind);
         out.putInt("limit",limit);
@@ -434,8 +435,9 @@ public class MainActivity extends Activity {
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
             info.addView(name);
+            if(!p.plot().isEmpty())info.addView(text(s("Plot ","小区 ")+p.plotNumber(),14,GREEN,true));
             gap(info,4);
-            String model=p.full()?s("Full profile","综合分析"):Parameters.title(p.model());
+            String model=p.options().perSpike?s("Spikelets per spike","逐穗小穗计数"):p.full()?s("Full profile","综合分析"):Parameters.title(p.model());
             if(queue)info.addView(text(p.sessionName()+"  ·  "+date(p),14,GRAY,false));
             if(p.done()) {
                 info.addView(text(model+"  ·  "+label(p),14,GRAY,false));
@@ -495,6 +497,9 @@ public class MainActivity extends Activity {
         });
     }
     void showPhoto(Photo p) {
+        if(!p.plot().isEmpty())block(text(s("Plot ","小区 ")+p.plotNumber(),17,INK,true),6);
+        if (p.captureId() != p.id()) block(text(s("Source photo #", "原始采集照片 #") + p.captureId(),
+                14, GRAY, false), 6);
         block(text(title()+"  /  "+p.sessionName()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
         block(text(label(p)+"    "+p.model(),20,INK,true),8);
         block(text(processing.label(p.processing()),14,GRAY,false),4);
@@ -522,10 +527,14 @@ public class MainActivity extends Activity {
         if(p.done() && p.heads()>=(p.model().equals(Gateway.SPROUT)?31:p.model().equals(Gateway.WEVIS)?p.options().limit:Integer.MAX_VALUE))
             block(text(s("Instance limit reached. Some targets may be missing.","已达到实例数量上限，部分目标可能遗漏。"),14,RED,true),8);
         if(p.done()) {
+            block(button(s("Count spikelets per spike","逐穗小穗计数"),INK,BRAND,
+                    ()->rerun(p,Parameters.spikeWorkflow())),12);
             if(!p.options().group().equals("wheat spikelet"))
-                block(button(s("Count spikelets","小穗计数"),INK,BRAND,()->rerun(p,Parameters.defaults(Gateway.SPROUT).target("wheat spikelet"))),12);
+                block(button(s("Count spikelets in whole photo","整张照片小穗计数"),GREEN,MINT,
+                        ()->rerun(p,Parameters.defaults(Gateway.SPROUT).target("wheat spikelet"))),6);
             block(button(s("Run again with another model or settings","更换模型或参数重新分析"),WHITE,GREEN,()->choose(p)),10);
         }
+        if(p.options().perSpike && !p.done() && p.result().isFile()) SpikeReview.render(this,p);
         if(!p.error().isEmpty())block(text(p.error(),14,p.state().equals("active")?GREEN:RED,false),8);
         if(p.state().equals("failed"))block(button(automatic()?s("Retry upload","重试上传"):s("Return to queue","重新加入队列"),WHITE,GREEN,()->{
             db.state(p.id(),"waiting","",0); Upload.schedule(this);draw(false);
@@ -804,6 +813,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(field.result(request,result,data))return;
         if(request!=ZIP) {
             intake.result(request,result,data);
             return;

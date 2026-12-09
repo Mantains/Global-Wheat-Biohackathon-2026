@@ -11,6 +11,14 @@ WheatField captures field photographs, queues offline work and sends normalized 
 5. Inspect masks, boxes and available scores. **Count spikelets** uses SPROUT 2 on an existing head photo. **Run again** creates a separate record with independent model settings. Neither changes the first result.
 6. In **Review**, choose **Wheat heads** or **Spikelets**, then **Counts** for distributions and counts by photo. Counts include repeated analyses and overlapping views. Separate repeated records before reporting plot totals.
 
+## Sampling by plot
+
+On Capture, choose **Import field design → Choose CSV**. Use **Save sample CSV** for a six-plot example. The UTF-8 CSV needs a unique `plot_id` or `plot_number` for every row. If both are present the ID identifies the plot and the number labels it in the field. The file order determines the walk. Include block, replicate, treatment and variety as additional columns. Confirm the preview to use the layout in the current session. Tap the active plot to choose a different position or replace the design.
+
+After the camera or gallery returns, **Prepare photo** shows the oriented original size. Adjust the rectangular handles or enter pixel coordinates, select the analysis resolution, then tap **Save photo**. **Full image** resets the region. **Skip** keeps the current plot for the next image. Android Back ends the remaining import. Clear **Move to next plot after saving** to take several views of the same plot. A finished walk can be revisited through **Choose plot**.
+
+For multi-spike photos, choose **Count spikelets per spike** on Capture or on a completed record. Open **Review → Spikelets per spike**, select the photo, then tap a spike to inspect its spikelets. The ZIP includes `spikes.csv`, `spikelet_instances.csv` and the raw parent and child responses under `spike-runs/`. Join on record and spike ID. Each spikelet box has crop-local and analysis-photo coordinates. The source rectangle and dimensions in records.csv relate the analysis JPEG to the original. See the [product design and analysis contract](field-sampling.md).
+
 ## Image processing
 
 On **Capture**, tap **Image processing** above Camera and Gallery. New single-model captures default to **Fast**. Full profile defaults to **High resolution**. The app remembers these two preferences separately. Settings are captured when the camera or picker opens.
@@ -20,7 +28,7 @@ On **Capture**, tap **Image processing** above Camera and Gallery. New single-mo
 | Fast | 1008 px | 93 |
 | High resolution | 1536, 2048, 2560 or 3072 px | 80, 85, 90, 93, 95 or 100 |
 
-Both modes correct orientation, preserve aspect ratio, avoid upscaling and encode an sRGB JPEG. A 3.8 megapixel ceiling limits memory use. For example, 5568 × 3712 becomes 1008 × 672 in Fast and approximately 2386 × 1592 at the 3072 setting. The details page shows actual dimensions. Higher quality increases upload size and cannot recover lost details. SAM input size is a separate model parameter. Each request sends the whole analysis copy.
+Both modes correct orientation, preserve aspect ratio, avoid upscaling and encode an sRGB JPEG. A 3.8 megapixel ceiling limits memory use. For example, 5568 × 3712 becomes 1008 × 672 in Fast and approximately 2386 × 1592 at the 3072 setting. The details page shows actual dimensions. Higher quality increases upload size and cannot recover lost details. SAM input size is a separate model parameter. Single-model and Full profile requests send the analysis copy. The per-spike workflow sends an additional crop for each detected spike.
 
 - **Change queued photos.** Open a record or check multiple rows, then tap **Image processing**. Select only editable photos with linked originals. Changing the image preserves model settings and rescales SAM examples. Changes to an existing queue do not schedule an upload. Turn off automatic uploads before capture to allow time for editing.
 - **Run again.** For a completed record, choose another run, then keep the saved JPEG or select a new image setting. Full profile also offers a choice when all sources are linked. The original result stays intact. A model-only edit or a Count spikelets shortcut reuses the saved analysis copy.

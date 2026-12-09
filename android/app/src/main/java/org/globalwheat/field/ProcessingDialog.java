@@ -21,7 +21,7 @@ final class ProcessingDialog {
     }
 
     void capture(boolean full) {
-        String scope = full ? s("New Full profile photos", "新采集的综合分析照片")
+        String scope = full ? s("New workflow photos", "新采集的复合分析照片")
                 : s("New single-model photos", "新采集的单模型照片");
         show(ImagePreferences.read(a.prefs, full), scope, false, s("Save", "保存"), value -> {
             ImagePreferences.save(a.prefs, full, value);

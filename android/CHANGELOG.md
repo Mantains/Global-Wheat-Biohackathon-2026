@@ -4,6 +4,12 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.10.0 (build 15)
+
+- Inspect the source resolution and choose a crop before saving the analysis JPEG.
+- Import the field sampling order and attach a plot number as each photo is saved.
+- Detect spikes across a photo, then inspect the spikelets detected within each spike.
+
 ## 1.9.1 (build 14)
 
 - Share Settings on a projector or video call. The team key editor stays hidden from screenshots and screen sharing.

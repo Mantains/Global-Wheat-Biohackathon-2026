@@ -133,6 +133,18 @@ final class Review {
     void project() {
         Map<String,List<Photo>> groups=new LinkedHashMap<>();
         for(Photo p:a.photos)if(p.done())groups.computeIfAbsent(p.options().group(),k->new ArrayList<>()).add(p);
+        List<Photo> runs=new ArrayList<>();
+        for(Photo p:a.photos) if(p.options().perSpike && p.result().isFile()) runs.add(p);
+        if(!runs.isEmpty()) {
+            String[] labels=new String[runs.size()];
+            for(int i=0;i<runs.size();i++) {
+                Photo p=runs.get(i);
+                labels[i]="#"+p.id()+(p.plot().isEmpty() ? "" : " · "+a.s("Plot ","小区 ")+p.plotNumber())+" · "+a.label(p);
+            }
+            a.block(a.button(a.s("Spikelets per spike","逐穗小穗计数")+" · "+runs.size()+"  ›",GREEN,MINT,
+                    ()->new AlertDialog.Builder(a).setTitle(a.s("Choose photo","选择照片")).setItems(labels,(d,i)->open(runs.get(i),LIST)).show()),8);
+        }
+        if(groups.isEmpty() && !runs.isEmpty()) return;
         if(groups.isEmpty()) {
             a.block(a.text(a.s("No saved results","暂无结果"),20,INK,true),20);
             a.block(a.text(a.s("Completed analyses appear here. Use Capture for new photos or check pending work in Queue.","已完成的分析将在这里显示。请在采集页添加照片，或在队列中查看进度。"),15,GRAY,false),8);
@@ -310,6 +322,13 @@ final class Review {
         if(subset.size()>pageSize)panel.addView(a.button(a.s("More photos","更多照片"),GREEN,MINT,()->{pageSize+=30;a.draw(true);}));
     }
     void photo(Photo p) {
+        if (p.options().perSpike) {
+            a.block(a.text(a.s("Spikelets per spike","逐穗小穗计数")+" · #"+p.id(),22,INK,true),8);
+            if(!p.plot().isEmpty()) a.block(a.text(a.s("Plot ","小区 ")+p.plotNumber(),15,GREEN,true),4);
+            a.showImage(p,null);
+            SpikeReview.render(a,p);
+            return;
+        }
         String group=p.options().group();
         String plural=group.equals(SPIKE)?a.s("Spikelets","小穗"):group.equals(HEAD)?a.s("Heads","麦穗"):a.s("Objects","目标");
         String note=p.note().isEmpty()?a.date(p):p.note();

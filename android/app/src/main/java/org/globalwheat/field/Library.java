@@ -91,6 +91,7 @@ final class Library {
     }
     String label(String key) {
         if(key.isEmpty())return s("All records","全部记录");
+        if(key.equals("per-spike"))return s("Spikelets per spike","逐穗小穗计数");
         if(key.equals("profile"))return s("Full profile","综合分析");
         String target=key.substring("target:".length());
         if(target.equals(Review.HEAD))return s("Wheat heads","麦穗");
