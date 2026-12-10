@@ -18,7 +18,7 @@ final class TraceChecks {
             long project=db.project(0,"Northern trial","EXP/26",new FieldSite(-12,140),"First-Round");
             LibraryChecks.check(db.sessionCode(db.sessions(project).keySet().iterator().next()).equals("First-Round"));
             long session=db.session(project,0,"Round one","S1",new FieldSite(-11,141));
-            String metadata="{\"latitude\":-10.5,\"longitude\":142.5}";
+            String metadata="{\"Block_ID\":\"001\",\"latitude\":-10.5,\"longitude\":142.5}";
             FieldRoute.install(db.getWritableDatabase(),session,Arrays.asList(
                     new FieldPlan.Plot("P/01",metadata),new FieldPlan.Plot("P-02","{}")));
             FieldRoute.Ticket plot=FieldRoute.current(db.getReadableDatabase(),session);
@@ -39,8 +39,8 @@ final class TraceChecks {
                 catch (android.database.sqlite.SQLiteConstraintException expected) { /* source ID is already in use */ }
                 try { db.session(project,session,"Later","New-session"); throw new AssertionError("Replaced a used session ID"); }
                 catch (android.database.sqlite.SQLiteConstraintException expected) { /* likewise for the session */ }
-                String stem=db.imageStem(project,session,plot.plot(),token);
-                LibraryChecks.check(stem.equals(trace.imageStem()) && !stem.contains("/"));
+                String stem=trace.imageStem();
+                LibraryChecks.check(trace.captureNumber()==1 && stem.endsWith("_#1") && !stem.contains("/"));
                 db.note(photo.id(),"Reviewed");
                 photo=db.find(photo.id());
                 long rerun=db.rerun(photo,Parameters.legacyProfile(),null);
@@ -53,8 +53,8 @@ final class TraceChecks {
                 boolean sampled=false,empty=false;
                 for (CSVRecord row : records(design)) {
                     LibraryChecks.check(row.isConsistent());
-                    if (row.get("plot_id").equals("P/01")) sampled=row.get("captured_images").equals("1") && row.get("field_location_level").equals("plot");
-                    if (row.get("plot_id").equals("P-02")) empty=row.get("captured_images").equals("0") && row.get("field_location_level").equals("session");
+                    if (row.get("plot_id").equals("P/01")) sampled=row.get("block").equals("001") && row.get("captured_images").equals("1") && row.get("field_location_level").equals("plot");
+                    if (row.get("plot_id").equals("P-02")) empty=row.get("block").isEmpty() && row.get("captured_images").equals("0") && row.get("field_location_level").equals("session");
                 }
                 LibraryChecks.check(sampled && empty);
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream();
@@ -92,6 +92,8 @@ final class TraceChecks {
                 LibraryChecks.check(row.get("image_id").equals(token) && row.get("image_latitude").equals("-8.0"));
                 LibraryChecks.check(row.get("captured_utc").equals("2025-03-05T06:07:08.123Z") && row.get("field_latitude").equals("-9.0"));
                 LibraryChecks.check(row.get("capture_note").equals("Yellow, rolled leaves") && row.get("note").equals(photo.note()));
+                LibraryChecks.check(row.get("capture_sequence").equals("1"));
+                LibraryChecks.check(row.get("capture_label").equals(photo.trace().displayLabel()));
                 byte[] download=entries.get(row.get("image_path"));
                 LibraryChecks.check(row.get("source_local_time").equals("2025:03:05 15:07:08"));
                 LibraryChecks.check(row.get("original_sha256").equals(digest(Files.readAllBytes(original.toPath()))));
@@ -106,6 +108,8 @@ final class TraceChecks {
                 LibraryChecks.check("2025:03:05".equals(embedded.getAttribute(ExifInterface.TAG_GPS_DATESTAMP)));
                 LibraryChecks.check("06:07:07".equals(embedded.getAttribute(ExifInterface.TAG_GPS_TIMESTAMP)));
                 LibraryChecks.check(entries.containsKey("field_design.csv"));
+                CSVRecord movedRow=records(new String(entries.get("records.csv"),java.nio.charset.StandardCharsets.UTF_8)).get(0);
+                LibraryChecks.check(movedRow.get("block").equals("001") && movedRow.get("record_id").equals(movedRow.get("id")));
                 db.delete(Collections.singletonList(photo));
                 LibraryChecks.check(db.find(rerun).trace().equals(trace));
                 db.delete(Collections.singletonList(db.find(rerun)));

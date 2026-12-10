@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.CheckBox;
+import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +41,7 @@ final class ReviewScreenChecks {
                 });
                 clickRow(test,a,"Spikelets per spike");
                 await(test,a,"Choose a spike");
+                await(test,a,"This result contains boxes only.");
                 checkLayers(test,a,"Detected spikes",false,true,false);
                 if(evidence) capture(test,a,"spikes");
                 clickRow(test,a,"Spike 1");
@@ -55,8 +57,12 @@ final class ReviewScreenChecks {
                 Files.write(SpikeRun.child(photo.result(),2).toPath(), objects(""));
                 clickRow(test,a,"Spike 2");
                 await(test,a,"0 spikelets");
+                await(test,a,"No detections in this result. No layers to display.");
                 checkLayers(test,a,"Spikelet detections",false,false,false);
                 verifyGwhs(test,a,fixture,trial,uri,evidence);
+                verifyRecordCard(test,a,fixture,uri,evidence);
+                FieldDesignPreviewChecks.verify(test,a,fixture,trial,uri,evidence);
+                verifyQueueAndSettings(test,a,fixture,trial,uri);
             } finally {
                 test.runOnMainSync(() -> {
                     a.db=originalDb; a.project=project; a.library.session=session; a.chinese=chinese;
@@ -67,13 +73,86 @@ final class ReviewScreenChecks {
         } finally { original.delete(); }
     }
 
+    private static void verifyQueueAndSettings(Instrumentation test, MainActivity a, Store fixture,
+                                               long session, Uri uri) throws Exception {
+        fixture.add(1,session,uri,Parameters.defaults(Gateway.SPROUT),ImageSettings.HIGH,OriginalLink.retain(a,uri,false));
+        long waiting=fixture.photos(1).get(0).id();
+        long active=fixture.photos(1).stream().filter(photo -> photo.id()!=waiting).findFirst().get().id();
+        for (Store.Photo photo : fixture.photos(1)) {
+            if (photo.id() != active && photo.id() != waiting) fixture.state(photo.id(),"done","",0);
+        }
+        fixture.state(active,"active","",0);
+        String scratch="settings-"+java.util.UUID.randomUUID();
+        android.content.SharedPreferences prefs=a.getSharedPreferences(scratch,Activity.MODE_PRIVATE);
+        prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",false).apply();
+        android.content.SharedPreferences previous=a.prefs;
+        FutureTask<Void> verify=new FutureTask<>(()->{
+            a.prefs=prefs;
+            a.project=1; a.library.session=session; a.tab=1; a.detail=0;
+            a.draw(false);
+            LibraryChecks.check(PreflightChecks.find(a.root,"1 waiting  ·  1 in progress  ·  0 failed")!=null);
+            LibraryChecks.check(PreflightChecks.find(a.root,"Upload once · 1 waiting")!=null);
+            fixture.state(waiting,"done","",0);
+            a.draw(false);
+            LibraryChecks.check(PreflightChecks.find(a.root,"Resume unfinished upload")!=null);
+            return null;
+        });
+        try {
+            test.runOnMainSync(verify);
+            verify.get();
+            SettingsMirrorChecks.verifyModelSettings(test,a);
+        } finally {
+            test.runOnMainSync(()->a.prefs=previous);
+            fixture.state(active,"done","",0);
+            a.deleteSharedPreferences(scratch);
+        }
+    }
+
+    private static void verifyRecordCard(Instrumentation test, MainActivity a, Store fixture,
+                                         Uri uri, boolean evidence) throws Exception {
+        long project=fixture.project(0,"Wheat experiment","EXP1",null,"Session-1");
+        long session=fixture.sessions(project).keySet().iterator().next();
+        String kind=a.library.kind;
+        try {
+            fixture.getWritableDatabase().execSQL("UPDATE sqlite_sequence SET seq=61 WHERE name='photos'");
+            FieldRoute.install(fixture.getWritableDatabase(),session,java.util.Collections.singletonList(
+                    new FieldPlan.Plot("Plot1","{\"block\":\"B2\",\"plot_number\":\"001\"}")));
+            fixture.add(project,session,uri,Parameters.profile(),ImageSettings.HIGH,OriginalLink.retain(a,uri,false),
+                    null,FieldRoute.current(fixture.getReadableDatabase(),session),false,"record-card",
+                    "Leaf rolling",CaptureMetadata.unknown());
+            Store.Photo photo=fixture.photos(project).get(0);
+            if(photo.id()!=62) throw new AssertionError("Expected a previously used database sequence");
+            test.runOnMainSync(()->{
+                a.review.clear();
+                a.project=project; a.library.session=session; a.library.kind="";
+                a.tab=3; a.detail=0; a.draw(false);
+            });
+            await(test,a,"EXP1-Session-1-Plot1-#1");
+            await(test,a,"Block B2 · Plot 001");
+            await(test,a,"Leaf rolling");
+            FutureTask<Boolean> hierarchy=new FutureTask<>(()->{
+                TextView heading=(TextView)PreflightChecks.find(a.root,"EXP1-Session-1-Plot1-#1");
+                TextView method=(TextView)PreflightChecks.find(a.root,a.analysisMethod(photo)+"  ·  "+a.date(photo));
+                return method!=null && heading.getTextSize()>method.getTextSize();
+            });
+            test.runOnMainSync(hierarchy);
+            if(!hierarchy.get()) throw new AssertionError("Field label should be more prominent than the model");
+            if(evidence) capture(test,a,"record-labels");
+        } finally {
+            a.library.kind=kind;
+            fixture.delete(fixture.photos(project));
+        }
+    }
+
     private static void verifyGwhs(Instrumentation test, MainActivity a, Store fixture, long trial,
                                    Uri uri, boolean evidence) throws Exception {
         fixture.add(1,trial,uri,Parameters.profile(),ImageSettings.HIGH,OriginalLink.retain(a,uri,false));
         Store.Photo p=fixture.photos(1).get(0);
         // A 60-column vertical band in the 800 x 1200 oriented synthetic image.
         String geometry="\"bbox\":[300,0,60,1200],\"rle\":{\"size\":[1200,800],\"counts\":\"Pbo:PZV2PdS`0\"}";
-        String structure="{\"model\":\""+GwhsProfile.STRUCTURE+"\",\"objects\":[{\"idx\":7,\"category\":\"spikelet_-_terminal\",\"score\":0.92,"+geometry+"}]}";
+        String peduncle="\"idx\":24,\"category\":\"peduncle\",\"score\":0.76,\"bbox\":[600,0,60,1200],"
+                +"\"rle\":{\"size\":[1200,800],\"counts\":\"PToe0PZV2PRT5\"}";
+        String structure="{\"model\":\""+GwhsProfile.STRUCTURE+"\",\"objects\":[{\"idx\":7,\"category\":\"spikelet_-_terminal\",\"score\":0.92,"+geometry+"},{"+peduncle+"}]}";
         String symptom="{\"model\":\""+GwhsProfile.SYMPTOM+"\",\"objects\":[{\"idx\":81,\"category\":\"Brown-Spikelet\",\"score\":0.8,"+geometry+"}]}";
         Profile.write(p.result(),structure);
         Profile.write(GwhsProfile.symptomFile(p.result()),symptom);
@@ -87,6 +166,47 @@ final class ReviewScreenChecks {
         clickRow(test,a,"Spikelet #7");
         await(test,a,"Symptom #81 · mask IoU 1.00");
         await(test,a,"Symptom · Brown · 80.0%");
+        test.runOnMainSync(a::onBackPressed);
+        clickRow(test,a,"Image");
+        await(test,a,"Tap a target for details. Pinch to zoom.");
+        test.runOnMainSync(()->{
+            View mask=PreflightChecks.find(a.root,"Mask");
+            Overlay overlay=findOverlay(mask.getRootView());
+            float scale=Math.min((float)overlay.getWidth()/p.w(),(float)overlay.getHeight()/p.h());
+            float x=overlay.getWidth()/2f+(630-p.w()/2f)*scale;
+            long time=SystemClock.uptimeMillis();
+            for(int action:new int[]{android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP}) {
+                android.view.MotionEvent tap=android.view.MotionEvent.obtain(time,time,action,x,overlay.getHeight()/2f,0);
+                overlay.dispatchTouchEvent(tap);
+                tap.recycle();
+            }
+        });
+        await(test,a,"Peduncle #24");
+        await(test,a,"Excluded from the spikelet count.");
+        await(test,a,"Pinch to zoom. Drag to inspect details.");
+        test.runOnMainSync(()->{
+            Overlay overlay=findOverlay(a.root);
+            LibraryChecks.check(overlay.data.heads.size()==1 && overlay.data.heads.get(0).idx()==24);
+            LibraryChecks.check(overlay.masks.getPixel(630,600)!=0 && overlay.masks.getPixel(330,600)==0);
+            CheckBox toggle=(CheckBox)PreflightChecks.find(a.root,"Mask");
+            toggle.performClick();
+            LibraryChecks.check(!overlay.mask);
+            toggle.performClick();
+        });
+        if(evidence) capture(test,a,"peduncle-mask");
+        test.runOnMainSync(a::onBackPressed);
+        clickRow(test,a,"Traits");
+        await(test,a,"Spikelets 1 · Profiles 1");
+        await(test,a,"Peduncles 1 · Unpaired symptom detections 0");
+    }
+
+    private static Overlay findOverlay(View view) {
+        if(view instanceof Overlay overlay)return overlay;
+        if(view instanceof android.view.ViewGroup group)for(int i=0;i<group.getChildCount();i++) {
+            Overlay child=findOverlay(group.getChildAt(i));
+            if(child!=null)return child;
+        }
+        return null;
     }
 
     private static void checkLayers(Instrumentation test, MainActivity a, String description,
@@ -141,9 +261,11 @@ final class ReviewScreenChecks {
 
     // Only the synthetic screen is rendered. The optional evidence stays in the test run's cache.
     static void capture(Instrumentation test, Activity activity, String name) throws Exception {
+        capture(test,activity,activity.findViewById(android.R.id.content),name);
+    }
+    static void capture(Instrumentation test, Activity activity, View content, String name) throws Exception {
         test.waitForIdleSync();
         FutureTask<Bitmap> frame=new FutureTask<>(() -> {
-            View content=activity.findViewById(android.R.id.content);
             // The test may run with the display asleep and a pending layout traversal.
             int width = content.getWidth(), height = content.getHeight();
             content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

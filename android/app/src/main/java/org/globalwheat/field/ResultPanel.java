@@ -31,6 +31,8 @@ record ResultPanel(String text, Bitmap image) {
         TextView answer = a.text(text, 16, INK, true);
         answer.setTextIsSelectable(true);
         panel.addView(answer);
+        panel.addView(a.text(a.s("This result has no detection layers.", "此结果未提供目标检测图层。"),
+                14, GRAY, false));
         if (image != null) {
             ImageView view = new ImageView(a);
             view.setAdjustViewBounds(true);

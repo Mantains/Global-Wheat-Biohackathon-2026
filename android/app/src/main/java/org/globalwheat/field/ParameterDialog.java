@@ -41,7 +41,7 @@ final class ParameterDialog {
         boolean mixed=batch && items.stream().anyMatch(p->!p.options().prompt.equals(first.prompt));
         if(mixed)original="";
         if(!editing && original.isEmpty())original="wheat head";
-        String title=editing?(batch?s("Edit parameters","编辑参数")+" · "+items.size():s("Edit #","编辑记录 #")+single.id()):Parameters.title(initial);
+        String title=editing?(batch?s("Edit parameters","编辑参数")+" · "+items.size():s("Edit ","编辑 ")+single.trace().displayLabel()):Parameters.title(initial);
         LinearLayout panel=a.column();a.pad(panel,22,10);
         String note=editing?(batch?s("Apply the model and values below to all editable records.","以下模型与参数将应用到所有可编辑记录。"):
                 s("Only this record will change.","仅修改本条记录。")):

@@ -1,5 +1,7 @@
 # Working together on WheatField
 
+[简体中文](CONTRIBUTING.zh-CN.md)
+
 Start with the [working agreements](../AGENTS.md), [field workflow](docs/field-guide.md) and [build checks](README.md). English is the shared language for issues, review notes and code. Summarize decisions from calls in the issue so collaborators in other time zones can follow them.
 
 ## First contribution

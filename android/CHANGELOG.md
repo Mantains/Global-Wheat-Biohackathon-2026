@@ -1,8 +1,44 @@
 # WheatField Android history
 
+[简体中文](CHANGELOG.zh-CN.md)
+
 Build numbers come from the APK manifest. Historical links point to source commits on the Android branch. Versions before 1.3.1 retain their original two-part names. These are development builds for field evaluation.
 
 ## Unreleased
+
+- Tap a peduncle or another structure in a GWHS full profile to inspect its saved mask and measurements. Only spikelets contribute to the spikelet count.
+
+## 1.17.1 (build 27)
+
+- Save a sample field design with 300 accessions in three complete blocks. Tap a plot on the map to read its accession.
+- Start new plots with a target of three photos. Imported targets and existing sessions keep their own values.
+
+## 1.17.0 (build 26)
+
+- Pan and pinch to explore a large field design offline. Find a plot by its ID or printed number, jump to the current plot, or fit the whole field on screen.
+- Tap a plot to see its block, position and photo progress. At a distance, colors show where collection is complete.
+
+## 1.16.0 (build 25)
+
+- Review a session's field design after importing or creating plots. See the current plot and each plot’s saved photo count against its target.
+- Read plots by block and field row and column. Designs without usable coordinates show sampling order within each block.
+
+## 1.15.0 (build 24)
+
+- See how many photos and analyses are included when exporting an entire project from Library.
+- Open manifest.json to find each model step and its saved output, including interrupted runs. Join result tables on record_id and filter by block in a spreadsheet.
+- See why a preview layer is unavailable, choose visible models with a single Save, and distinguish waiting uploads from work in progress.
+
+## 1.14.1 (build 23)
+
+- Choose a destination folder once to save both a project ZIP and a matching folder you can browse.
+- Read photo titles and new image filenames without random IDs. Use the permanent image ID in the exported tables to link analyses.
+
+## 1.14.0 (build 22)
+
+- Identify a photo by its experiment, session, plot and capture number on record cards and in exports. Repeat analyses keep the same photo label.
+- See the current block and plot before and after taking a photo. During cropping, check the capture GPS or see why it is missing.
+- Edit long field notes from Library. Use the export field dictionary to link images, plots and model results.
 
 ## 1.13.0 (build 21)
 

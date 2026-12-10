@@ -13,6 +13,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.StandardCopyOption;
 
 /** The gallery owns the unmodified camera bytes. Store owns only normalized analysis copies. */
 final class OriginalAlbum {
@@ -43,12 +45,12 @@ final class OriginalAlbum {
         return info.outWidth>0 && info.outHeight>0;
     }
 
-    static Uri publish(Context context,File file) throws IOException {
+    static Uri publish(Context context,File file,String displayName) throws IOException {
         if(!valid(file))throw new IOException("No camera image");
-        if(Build.VERSION.SDK_INT<29)return publishLegacy(context,file);
+        if(Build.VERSION.SDK_INT<29)return publishLegacy(context,file,displayName);
         ContentResolver resolver=context.getContentResolver();
         ContentValues meta=new ContentValues();
-        meta.put(MediaStore.Images.Media.DISPLAY_NAME,file.getName());
+        meta.put(MediaStore.Images.Media.DISPLAY_NAME,displayName);
         meta.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");
         meta.put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/WheatField");
         meta.put(MediaStore.Images.Media.DATE_TAKEN,file.lastModified());
@@ -71,18 +73,37 @@ final class OriginalAlbum {
     }
 
     @SuppressWarnings("deprecation")
-    private static Uri publishLegacy(Context context,File file) throws IOException {
+    private static Uri publishLegacy(Context context,File file,String displayName) throws IOException {
         File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),"WheatField");
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Cannot create album");
-        File target=new File(dir,file.getName());
+        File target;
         File tmp=File.createTempFile(".writing_",".tmp",dir);
         try {
             try(OutputStream out=Files.newOutputStream(tmp.toPath())) {
                 if(Files.copy(file.toPath(),out)!=file.length())throw new IOException("Incomplete original");
             }
-            Files.move(tmp.toPath(),target.toPath());
+            target=moveToAvailableName(tmp,dir,displayName);
         } finally { tmp.delete(); }
         MediaScannerConnection.scanFile(context,new String[]{target.getPath()},new String[]{"image/jpeg"},null);
         return Uri.fromFile(target);
     }
+
+    // Reserve a new path atomically before moving complete bytes into place on Android 9.
+    static File moveToAvailableName(File staged,File directory,String name) throws IOException {
+        String stem=name.substring(0,name.length()-4);
+        for(int ordinal=1;;ordinal++) {
+            File target=new File(directory,ordinal==1 ? name : stem+"-"+ordinal+".jpg");
+            try { Files.createFile(target.toPath()); }
+            catch(FileAlreadyExistsException occupied) { continue; }
+            try {
+                Files.move(staged.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
+                return target;
+            } catch(IOException failure) {
+                try { Files.deleteIfExists(target.toPath()); }
+                catch(IOException cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+        }
+    }
+
 }

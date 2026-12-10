@@ -43,6 +43,8 @@ final class GwhsTraits {
             case "spikelet_-_terminal_underdeveloped" -> zh ? "发育不全的顶端小穗" : "Underdeveloped terminal";
             case "spikelet _-_underdeveloped_side1" -> zh ? "第一侧发育不全小穗" : "Underdeveloped side 1";
             case "spikelet _-_underdeveloped_side2" -> zh ? "第二侧发育不全小穗" : "Underdeveloped side 2";
+            case "peduncle" -> zh ? "穗下节" : "Peduncle";
+            case "rachis" -> zh ? "穗轴" : "Rachis";
             case "Green-Spikelet" -> zh ? "绿色" : "Green";
             case "Bleached-Spikelet" -> zh ? "白化" : "Bleached";
             case "Bleached-spikelet-black-spots" -> zh ? "白化并有黑斑" : "Bleached with black spots";

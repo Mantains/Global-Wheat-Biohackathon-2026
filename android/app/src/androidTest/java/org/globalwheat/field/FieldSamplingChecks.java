@@ -24,7 +24,7 @@ final class FieldSamplingChecks {
         try(Store db=new Store(context.getApplicationContext(),null)) {
             long session=db.sessions(1).keySet().iterator().next();
             java.util.List<FieldPlan.Plot> plots=FieldPlan.parse(new java.io.StringReader(
-                    "\ufeffplot_id,block,treatment\r\n001,1,\"Trial, A\"\r\n003,1,Check\r\n"));
+                    "\ufeffplot_id,block,treatment,target_images\r\n001,1,\"Trial, A\",1\r\n003,1,Check,2\r\n"));
             FieldRoute.install(db.getWritableDatabase(),session,plots);
             FieldRoute.Ticket first=FieldRoute.current(db.getReadableDatabase(),session);
             check(first.plot().equals("001"));

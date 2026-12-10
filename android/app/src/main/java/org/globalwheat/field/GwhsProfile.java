@@ -43,6 +43,11 @@ final class GwhsProfile {
     private GwhsProfile() {
     }
 
+    static JSONObject savedStructure(File base,int id) throws IOException,JSONException {
+        JSONArray objects=new JSONObject(Profile.read(base)).getJSONArray("objects");
+        return CropData.byId(objects).get(id);
+    }
+
     static File symptomFile(File base) {
         return new File(base + ".gwhs-symptom.json");
     }

@@ -1,14 +1,19 @@
 package org.globalwheat.field;
 
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
+import java.util.regex.Pattern;
 
-/** External identifiers retain their spelling. Only file names use bounded, filesystem-safe segments. */
+/** Stored external IDs keep their spelling. Labels and filenames omit generated identifiers. */
 final class TraceIds {
+    private static final String UUID_TEXT = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+    private static final Pattern UUID_SUFFIX = Pattern.compile("(?:^|-)" + UUID_TEXT + "$");
+    private static final Pattern LEGACY_SUFFIX = Pattern.compile("-(?=[0-9a-f]*[a-f])[0-9a-f]{8}(?:-[0-9]+)?$");
+    private static final Pattern PENDING_UUID = Pattern.compile("_pending_" + UUID_TEXT + "$");
+
     private TraceIds() {}
 
     static String suggest(String name) {
-        return segment(name,"field") + "-" + UUID.randomUUID().toString().substring(0,8);
+        return segment(name,"field");
     }
 
     static String code(String requested, String name) {
@@ -19,7 +24,7 @@ final class TraceIds {
         return id;
     }
 
-    private static String segment(String value, String fallback) {
+    static String segment(String value, String fallback) {
         if (value == null) return fallback;
         String cleaned = value.trim().replaceAll("[^\\p{L}\\p{M}\\p{N}_-]+","-").replaceAll("^-+|-+$","");
         if (cleaned.isEmpty()) return fallback;
@@ -35,13 +40,43 @@ final class TraceIds {
         return cleaned.substring(0,end);
     }
 
-    static String imageStem(String project, String session, String plot, String imageId) {
-        return "WheatField_" + segment(project,"project") + "_" + segment(session,"session") + "_"
-                + segment(plot,"unassigned") + "_" + segment(imageId,"image");
+    // Old automatic study codes included a random suffix. Keep the exact IDs in the trace and CSV.
+    private static String readable(String code, String fallback, boolean study) {
+        String value = UUID_SUFFIX.matcher(code).replaceFirst("");
+        if (study) value = LEGACY_SUFFIX.matcher(value).replaceFirst("");
+        return value.isEmpty() ? fallback : value;
+    }
+
+    static String displayLabel(String project, String session, String plot, long number) {
+        String scope = readable(project,"experiment",true) + "-" + readable(session,"session",true);
+        if (!plot.isEmpty()) scope += "-" + readable(plot,"plot",false);
+        return number > 0 ? scope + "-#" + number : scope;
+    }
+
+    static String imageStem(String project, String session, String plot, long number) {
+        return "WheatField_" + segment(readable(project,"experiment",true),"experiment")
+                + "_" + segment(readable(session,"session",true),"session")
+                + "_" + segment(readable(plot,"unassigned",false),"unassigned")
+                + (number > 0 ? "_#" + number : "");
+    }
+
+    // Only the private staging file needs an intake token before the record receives its number.
+    static String pendingStem(String project, String session, String plot, String token) {
+        return imageStem(project,session,plot,0) + "_pending_" + segment(token,"pending");
+    }
+
+    static String unfiledAlbumName(String pendingName) {
+        String stem = pendingName.replaceFirst("[.]jpg$","");
+        if (!PENDING_UUID.matcher(stem).find()) return "WheatField_uncatalogued.jpg";
+        return PENDING_UUID.matcher(stem).replaceFirst("_uncatalogued") + ".jpg";
     }
 
     static String plotUid(String project, String session, String plot) {
         if (plot.isEmpty()) return "";
+        return scopeKey(project,session,plot);
+    }
+
+    static String scopeKey(String project, String session, String plot) {
         // Percent-escape the separator to retain distinct tuples with user-supplied slashes.
         return escape(project) + "/" + escape(session) + "/" + escape(plot);
     }

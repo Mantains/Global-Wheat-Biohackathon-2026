@@ -33,11 +33,12 @@ final class FieldCapture {
             a.block(actions,6);
             return;
         }
+        previewButton(()->FieldDesignPreview.open(a,session));
         boolean active=t.index()<t.total();
         String label;
         if (active) {
             int captured=FieldRoute.count(a.db.getReadableDatabase(),session,t.plot());
-            label=a.s("Plot ","小区 ")+FieldPlan.number(t.plot(),t.metadata())+" · "+captured+"/"+FieldPlan.target(t.metadata())
+            label=FieldPlan.position(t.plot(),t.metadata(),a.chinese)+" · "+captured+"/"+FieldPlan.target(t.metadata())
                     +a.s(" photos"," 张照片");
         } else label=a.s("Sampling complete","采样已完成")+" · "+t.total()+a.s(" plots"," 个小区");
         a.block(a.button(label+"  ›",MainActivity.GREEN,MainActivity.MINT,()->{
@@ -56,6 +57,27 @@ final class FieldCapture {
             }).setNegativeButton(android.R.string.cancel,null).show();
         }),6);
     }
+    private void previewButton(Runnable open) {
+        a.block(a.button(a.s("Review field design","查看田间设计"),MainActivity.GREEN,MainActivity.MINT,open),4);
+    }
+
+    void reviewEntry() {
+        if(!a.library.all) {
+            long session=a.library.session;
+            if(current(session).total()>0)previewButton(()->FieldDesignPreview.open(a,session));
+            return;
+        }
+        java.util.Map<Long,String> sessions=FieldRoute.plannedSessions(a.db.getReadableDatabase(),a.project);
+        if(sessions.isEmpty())return;
+        List<Long> ids=new java.util.ArrayList<>(sessions.keySet());
+        previewButton(()->{
+            if(ids.size()==1)FieldDesignPreview.open(a,ids.get(0));
+            else new AlertDialog.Builder(a).setTitle(a.s("Choose a session","选择采集批次"))
+                    .setItems(sessions.values().toArray(new String[0]),(dialog,i)->FieldDesignPreview.open(a,ids.get(i)))
+                    .setNegativeButton(android.R.string.cancel,null).show();
+        });
+    }
+
     private LinearLayout form() {
         LinearLayout form=a.column();
         a.pad(form,20,10);
@@ -72,7 +94,7 @@ final class FieldCapture {
         EditText prefix=a.field(form,a.s("Plot ID prefix (optional)","小区编号前缀（可选）"),"",InputType.TYPE_CLASS_TEXT);
         EditText first=a.field(form,a.s("First plot number","起始小区编号"),"001",InputType.TYPE_CLASS_NUMBER);
         EditText number=a.field(form,a.s("Number of plots","小区数量"),"",InputType.TYPE_CLASS_NUMBER);
-        EditText target=a.field(form,a.s("Target photos per plot","每小区目标照片数"),"1",InputType.TYPE_CLASS_NUMBER);
+        EditText target=a.field(form,a.s("Target photos per plot","每小区目标照片数"),FieldPlan.DEFAULT_TARGET,InputType.TYPE_CLASS_NUMBER);
         AlertDialog dialog=formDialog(a.s("Create plots","创建小区"),form,a.s("Preview","预览"));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String idPrefix=value(prefix), start=value(first), count=value(number), images=value(target);
@@ -118,7 +140,8 @@ final class FieldCapture {
             FieldRoute.Stop stop=stops.get(i);
             FieldPlan.Plot plot=stop.plot();
             String number=FieldPlan.number(plot.id(),plot.metadata());
-            String name=number.equals(plot.id()) ? number : number+" · "+plot.id();
+            String name=FieldPlan.position(plot.id(),plot.metadata(),a.chinese);
+            if (!number.equals(plot.id())) name+=" · "+plot.id();
             ids[i]=name+" · "+stop.captured()+"/"+plot.target()+a.s(" photos"," 张照片");
         }
         new AlertDialog.Builder(a).setTitle(a.s("Choose plot","选择小区")).setItems(ids,(d,i) -> {
@@ -129,12 +152,12 @@ final class FieldCapture {
     }
     private void pick(long session) {
         new AlertDialog.Builder(a).setTitle(a.s("Import field design","导入田间设计"))
-                .setMessage(a.s("Use one CSV row per plot, in walking order. Include plot_id or plot_number. Optional columns include target_images, latitude and longitude.",
-                        "CSV 每行一个小区，按田间行走顺序排列。请包含 plot_id 或 plot_number 列，可附加 target_images、latitude 和 longitude。"))
+                .setMessage(a.s("Use one CSV row per plot, in walking order. Include plot_id or plot_number. Use block, row and column for the layout, target_images for the photo quota, and latitude and longitude for location. The sample has 300 accessions in 3 complete blocks, with 3 photos per plot.",
+                        "CSV 每行一个小区，按田间行走顺序排列。请包含 plot_id 或 plot_number 列，用 block、row、column 指定布局，target_images 设置照片目标数，latitude 和 longitude 记录位置。示例含 300 份材料、3 个完全区组，每小区采集 3 张照片。"))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(a.s("Save sample CSV","保存示例 CSV"),(d,w)->{
                     Intent dest=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("text/csv").putExtra(Intent.EXTRA_TITLE,"wheat-field-design.csv");
+                            .setType("text/csv").putExtra(Intent.EXTRA_TITLE,"wheat-rcbd-300-accessions.csv");
                     try { a.startActivityForResult(dest,SAVE_TEMPLATE); }
                     catch(android.content.ActivityNotFoundException e) { a.toast(a.s("No document picker available.","没有可用的文件选择器。")); }
                 })
@@ -199,7 +222,12 @@ final class FieldCapture {
                                             if(!a.db.sessions(project).containsKey(session))throw new IllegalStateException();
                                             FieldRoute.install(a.db.getWritableDatabase(),session,plots);
                                         }
-                                        a.runOnUiThread(()->{if(!a.isDestroyed())a.draw(true);});
+                                        a.runOnUiThread(()->{
+                                            if(a.isDestroyed())return;
+                                            a.draw(true);
+                                            if(a.tab==0 && a.project==project && a.library.session==session)
+                                                FieldDesignPreview.open(a,session);
+                                        });
                                     } catch(RuntimeException failure) {
                                         a.runOnUiThread(()->a.toast(a.s("Could not save this field design.","未能保存田间设计。")));
                                     }

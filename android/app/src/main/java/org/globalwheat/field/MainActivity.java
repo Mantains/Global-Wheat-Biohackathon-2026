@@ -22,10 +22,9 @@ public class MainActivity extends FieldActivity {
     LinearLayout nav,footer;
     final Map<Long,CheckBox> recordChecks=new LinkedHashMap<>();
     final List<View> recordEdits=new ArrayList<>();
-    private static final int ZIP=12;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static final ExecutorService thumbs=Executors.newFixedThreadPool(2);
-    static final android.util.LruCache<Long,Bitmap> cache=new android.util.LruCache<>(48);
+    static final android.util.LruCache<File,Bitmap> cache=new android.util.LruCache<>(48);
     final Handler handler=new Handler(Looper.getMainLooper());
     Store db;
     SharedPreferences prefs;
@@ -246,12 +245,14 @@ public class MainActivity extends FieldActivity {
         recordChecks.clear();recordEdits.clear();review.detach();footer=null;nav=null;
         LinearLayout bar=row();
         pad(bar,16,4);bar.setBackgroundColor(WHITE);
+        Photo currentPhoto=detail==0 ? null : db.find(detail);
+        if(detail!=0 && currentPhoto==null) { detail=0;draw(false);return; }
         if(tab==2) {
-            review.header(bar);
+            review.header(bar,currentPhoto);
         } else if(detail!=0) {
             bar.addView(button(s("‹  Back","‹  返回"),GREEN,MINT,()->{detail=0;draw(false);}));
             gap(bar,12);
-            flex(bar,text(s("Record #","记录 #")+detail,19,INK,true));
+            flex(bar,captureHeading(currentPhoto,true));
         } else {
             View accent=new View(this);round(accent,BRAND,2);bar.addView(accent,dp(5),dp(26));gap(bar,9);
             flex(bar,text(tab==3?s("Library","资料库"):tab==1?s("Queue","队列"):"WheatField",21,INK,true));
@@ -264,9 +265,7 @@ public class MainActivity extends FieldActivity {
         scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         if(detail!=0) {
-            Photo p=db.find(detail);
-            if(p==null) { detail=0;draw(false);return; }
-            if(tab==2)review.photo(p);else showPhoto(p);
+            if(tab==2)review.photo(currentPhoto);else showPhoto(currentPhoto);
         } else {
             library.bar();
             if(tab==0) capture.render();
@@ -300,24 +299,29 @@ public class MainActivity extends FieldActivity {
         LinearLayout summary=column();round(summary,WHITE,12);pad(summary,16,14);
         summary.addView(text(autoLabel(),16,INK,true));
         gap(summary,6);
-        long pending=photos.stream().filter(p->!p.done()).count();
+        long waiting=photos.stream().filter(p->p.state().equals("waiting")).count();
         long failures=photos.stream().filter(p->p.state().equals("failed")).count();
         long incomplete=photos.stream().filter(p->p.state().equals("input")).count();
         long active=photos.stream().filter(p->p.state().equals("active")).count();
         String state=paused() || !prefs.contains("secret")?queueState():active>0?s("Analyzing","分析中"):
-                pending==0?s("Queue empty","队列为空"):automatic()?s("Automatic queue","自动队列"):s("Manual upload","手动上传");
-        summary.addView(text(state+"  ·  "+(pending-failures-active-incomplete)+s(" waiting"," 等待中")+"  ·  "+failures+s(" failed"," 失败"),14,failures>0?RED:GRAY,false));
+                waiting+incomplete+failures==0?s("Queue empty","队列为空"):automatic()?s("Automatic queue","自动队列"):s("Manual upload","手动上传");
+        summary.addView(text(state,14,GRAY,false));
+        summary.addView(text(waiting+s(" waiting"," 等待中")+"  ·  "+active+s(" in progress"," 处理中")
+                +"  ·  "+failures+s(" failed"," 失败"),14,failures>0?RED:GRAY,false));
         if (incomplete > 0) summary.addView(text(incomplete + s(" need input · Edit parameters before upload",
                 " 条需要补充输入，请先编辑参数"),14,RED,true));
         block(summary,12);
         if(automatic())block(text(s("Uploads run in capture order across projects. Pausing lets the current request finish.","所有项目按采集顺序上传。暂停后，当前请求会继续完成。"),14,GRAY,false),8);
         else block(text(s("New photos stay on this phone. Upload waiting records in this project once, or enable Auto-upload in Settings.","新照片只保存在手机上。可单次上传此项目待处理的记录，或在设置中开启自动上传。"),14,GRAY,false),8);
-        long[] waiting=photos.stream().filter(p->p.state().equals("waiting") || p.state().equals("active")).mapToLong(Photo::id).sorted().toArray();
-        if((!automatic() || active==0) && waiting.length>0) {
-            String upload=prefs.contains("secret")?s("Upload once","单次上传")+" · "+waiting.length:s("Add team key","添加团队密钥");
+        // Include interrupted active records in the authorized batch so WorkManager can resume them.
+        long[] uploadIds=photos.stream().filter(p->p.state().equals("waiting") || p.state().equals("active")).mapToLong(Photo::id).sorted().toArray();
+        if((!automatic() || active==0) && uploadIds.length>0) {
+            String upload=waiting>0 ? s("Upload once","单次上传")+" · "+waiting+s(" waiting"," 等待中")
+                    : s("Resume unfinished upload","继续未完成的上传");
+            if(!prefs.contains("secret"))upload=s("Add team key","添加团队密钥");
             TextView once=button(upload,INK,BRAND,()->{
                 if(!prefs.contains("secret")){settings();return;}
-                Upload.once(this,project,waiting);
+                Upload.once(this,project,uploadIds);
                 toast(s("Scheduled for upload when connected","已安排联网后上传"));
             });
             once.setEnabled(!paused());if(paused())once.setAlpha(.45f);
@@ -369,6 +373,33 @@ public class MainActivity extends FieldActivity {
         String pattern=day.equals(java.time.LocalDate.now())?"HH:mm":day.getYear()==java.time.LocalDate.now().getYear()?"MM/dd HH:mm":"yyyy/MM/dd HH:mm";
         return (p.analyzed()>0?s("Analyzed","已分析"):s("Result saved","结果保存"))+" · "+new SimpleDateFormat(pattern,Locale.US).format(new Date(time));
     }
+    TextView captureHeading(Photo p,boolean compact) {
+        TextView heading=text(p.trace().displayLabel(),compact?17:19,INK,true);
+        if(compact) {
+            heading.setSingleLine();
+            heading.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        }
+        return heading;
+    }
+
+    void recordIdentity(LinearLayout info, Photo p) {
+        info.addView(captureHeading(p,false));
+        String position=FieldPlan.position(p.plot(),p.plotMetadata(),chinese);
+        if(!position.isEmpty()) info.addView(text(position,14,GREEN,true));
+        if(!p.note().isEmpty()) {
+            TextView note=text(p.note(),14,INK,false);
+            note.setMaxLines(2);
+            note.setEllipsize(TextUtils.TruncateAt.END);
+            info.addView(note);
+        }
+    }
+
+    String analysisMethod(Photo p) {
+        String method=p.options().perSpike?s("Spikelets per spike","逐穗小穗计数"):
+                p.full()?ProfileSettings.label(this,p.options()):Parameters.title(p.model());
+        return p.captureId()==p.id()?method:s("Repeat analysis · ","重复分析 · ")+method;
+    }
+
     void records(boolean queue){records(queue,photos);}
     void records(boolean queue,List<Photo> records) {
         if(!queue){
@@ -391,26 +422,22 @@ public class MainActivity extends FieldActivity {
             round(thumb,MINT,10);
             thumb.setClipToOutline(true);
             card.addView(thumb,dp(60),dp(72));
-            Bitmap cached=cache.get(p.id());
+            Bitmap cached=cache.get(p.file());
             if(cached!=null)thumb.setImageBitmap(cached);
             else thumbs.execute(()->{
                 BitmapFactory.Options opts=new BitmapFactory.Options();
                 opts.inSampleSize=Math.max(2,Integer.highestOneBit(Math.max(p.w(),p.h())/120));
                 Bitmap bmp=BitmapFactory.decodeFile(p.file().getPath(),opts);
                 if(bmp!=null) {
-                    cache.put(p.id(),bmp);
+                    cache.put(p.file(),bmp);
                     runOnUiThread(()->thumb.setImageBitmap(bmp));
                 }
             });
             gap(card,12);
             LinearLayout info=column();
-            TextView name=text("#"+p.id()+"  "+(p.note().isEmpty()?library.label(p.kind()):p.note()),16,INK,true);
-            name.setMaxLines(1);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            info.addView(name);
-            if(!p.plot().isEmpty())info.addView(text(s("Plot ","小区 ")+p.plotNumber(),14,GREEN,true));
+            recordIdentity(info,p);
             gap(info,4);
-            String model=p.options().perSpike?s("Spikelets per spike","逐穗小穗计数"):p.full()?ProfileSettings.label(this,p.options()):Parameters.title(p.model());
+            String model=analysisMethod(p);
             if(queue)info.addView(text(p.sessionName()+"  ·  "+date(p),14,GRAY,false));
             if(p.done()) {
                 info.addView(text(model+"  ·  "+label(p),14,GRAY,false));
@@ -424,7 +451,7 @@ public class MainActivity extends FieldActivity {
                 gap(info,4);
                 TextView edit=button(s("Edit parameters","编辑参数"),GREEN,MINT,
                         ()->editParameters(Collections.singletonList(p),0));
-                edit.setContentDescription(s("Edit parameters for #","编辑参数 #")+p.id());
+                edit.setContentDescription(s("Edit parameters for ","编辑参数 ")+p.trace().displayLabel());
                 recordEdits.add(edit);
                 info.addView(edit);
             }
@@ -433,7 +460,7 @@ public class MainActivity extends FieldActivity {
                 CheckBox check=new CheckBox(this);
                 check.setChecked(library.selected.contains(p.id()));
                 check.setEnabled(!p.state().equals("active"));
-                check.setContentDescription(s("Select record #","选择记录 #")+p.id());
+                check.setContentDescription(s("Select record ","选择记录 ")+p.trace().displayLabel());
                 check.setOnClickListener(v->library.toggle(p));
                 card.addView(check,dp(48),dp(48));
                 recordChecks.put(p.id(),check);
@@ -478,12 +505,10 @@ public class MainActivity extends FieldActivity {
         CaptureTrace trace=p.trace();
         CaptureMetadata meta=trace.metadata();
         String missing=s("Not recorded","未记录");
-        StringBuilder details=new StringBuilder(s("Experiment ID · ","试验 ID · ")).append(trace.projectId())
+        StringBuilder details=new StringBuilder(trace.displayLabel()).append("\n").append(s("Experiment ID · ","试验 ID · ")).append(trace.projectId())
                 .append("\n").append(s("Session ID · ","批次 ID · ")).append(trace.sessionId())
-                .append("\n").append(s("Plot · ","小区 · ")).append(trace.plotId().isEmpty()?missing:trace.plotId())
-                .append("\n").append(s("Image ID · ","图像 ID · ")).append(trace.imageId());
+                .append("\n").append(s("Plot · ","小区 · ")).append(trace.plotId().isEmpty()?missing:trace.plotId());
         FieldSite site=trace.site();
-        details.append("\n").append(s("Image filename · ","图像文件名 · ")).append(trace.imageStem()).append(".jpg");
         details.append("\n\n").append(s("Assigned field location · ","关联地块位置 · "))
                 .append(site==null?missing:site.latitude()+", "+site.longitude()+" ("+trace.siteLevel()+")");
         details.append("\n").append(s("Camera location · ","拍摄位置 · ")).append(meta.latitude()==null?missing:
@@ -501,8 +526,9 @@ public class MainActivity extends FieldActivity {
     }
 
     void showPhoto(Photo p) {
-        if(!p.plot().isEmpty())block(text(s("Plot ","小区 ")+p.plotNumber(),17,INK,true),6);
-        if (p.captureId() != p.id()) block(text(s("Source photo #", "原始采集照片 #") + p.captureId(),
+        String position=FieldPlan.position(p.plot(),p.plotMetadata(),chinese);
+        if(!position.isEmpty())block(text(position,17,INK,true),6);
+        if (p.captureId() != p.id()) block(text(s("Repeat analysis of ", "重复分析自 ") + p.trace().displayLabel(),
                 14, GRAY, false), 6);
         block(text(title()+"  /  "+p.sessionName()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
         captureDetailsButton(p);
@@ -596,12 +622,11 @@ public class MainActivity extends FieldActivity {
                 Prediction data=raw==null?null:new Prediction(raw,p.w(),p.h());
                 if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
                 Map<Integer,Integer> anchors = new HashMap<>();
-                if (gwhs && p.done() && focus<0 && onHit!=null) {
+                if (gwhs && shown==Profile.Pass.SYMPTOMS && focus<0 && onHit!=null) {
                     org.json.JSONArray items=new org.json.JSONObject(Profile.read(Profile.summary(p.result()))).getJSONArray("spikelets");
                     for(int i=0;i<items.length();i++) {
                         org.json.JSONObject item=items.getJSONObject(i);
-                        if(shown!=Profile.Pass.SYMPTOMS) anchors.put(item.getInt("idx"),item.getInt("idx"));
-                        else if(!item.isNull("symptom_idx")) anchors.put(item.getInt("symptom_idx"),item.getInt("idx"));
+                        if(!item.isNull("symptom_idx")) anchors.put(item.getInt("symptom_idx"),item.getInt("idx"));
                     }
                 }
                 List<String> legend=new ArrayList<>();
@@ -622,11 +647,10 @@ public class MainActivity extends FieldActivity {
                     if(pass!=generation || isDestroyed())return;
                     Overlay overlay=new Overlay(this,bmp,masks,data,palette);
                     overlay.showIds=gwhs || ((profile || onHit!=null) && shown==Profile.Pass.SPIKELETS);
-                    if(gwhs && focus<0 && onHit!=null) overlay.onHit=id->{
+                    if(gwhs && shown==Profile.Pass.SYMPTOMS && focus<0 && onHit!=null) overlay.onHit=id->{
                         Integer anchor=anchors.get(id);
                         if(anchor!=null)onHit.accept(anchor);
-                        else toast(shown==Profile.Pass.SYMPTOMS?s("No paired structure spikelet.","没有对应的结构小穗。"):
-                                s("This structure is excluded from the spikelet count.","此结构不计入小穗数。"));
+                        else toast(s("No paired structure spikelet.","没有对应的结构小穗。"));
                     };
                     else if(shown==Profile.Pass.SPIKELETS && focus<0)overlay.onHit=onHit;
                     if(focus>=0)overlay.focusSelection();
@@ -662,14 +686,6 @@ public class MainActivity extends FieldActivity {
                 .setPositiveButton(s("Save","保存"),(d,w)->{db.note(p.id(),input.getText().toString().trim());draw(true);}).show();
     }
 
-    void edit(String name,String value,java.util.function.Consumer<String> save) {
-        EditText input=new EditText(this);
-        input.setText(value);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});
-        input.setSingleLine();
-        new AlertDialog.Builder(this).setTitle(name).setView(input).setNegativeButton(s("Cancel","取消"),null)
-                .setPositiveButton(s("Save","保存"),(d,w)->save.accept(input.getText().toString().trim())).show();
-    }
     void projects() {
         Map<Long,String> map=db.projects();
         List<Long> ids=new ArrayList<>(map.keySet());
@@ -702,7 +718,7 @@ public class MainActivity extends FieldActivity {
     }
     void choose(Photo repeat) {
         String title = repeat == null ? s("Model for new photos","新照片使用的模型") :
-                s("Reanalyze #","重新分析 #") + repeat.id();
+                s("Reanalyze ","重新分析 ") + repeat.trace().displayLabel();
         modelPicker.choose(title, false, id -> {
             if (repeat != null) {
                 configure(id, repeat);
@@ -718,8 +734,11 @@ public class MainActivity extends FieldActivity {
     }
     EditText field(LinearLayout panel,String label,String initial,int type) {
         gap(panel,10);
-        panel.addView(text(label,14,INK,true));
+        TextView caption=text(label,14,INK,true);
+        panel.addView(caption);
         EditText edit=new EditText(this);
+        edit.setId(View.generateViewId());
+        caption.setLabelFor(edit.getId());
         edit.setInputType(type);
         edit.setSingleLine();
         edit.setText(initial);
@@ -764,15 +783,18 @@ public class MainActivity extends FieldActivity {
             s("Keep photos on this phone. Use Queue to upload once. A request already in progress can finish.","照片保留在手机上，可在队列中单次上传。已发出的请求会继续完成。"));
         auto.setOnCheckedChangeListener((v,on)->explain.run());explain.run();
         gap(panel,12);
-        panel.addView(text("Language  /  语言",14,GREEN,true));
+        TextView languageLabel=text("Language  /  语言",14,GREEN,true);
+        panel.addView(languageLabel);
         String[] codes={"en","zh","system"};
         Spinner languages=new Spinner(this);
+        languages.setId(View.generateViewId());
+        languageLabel.setLabelFor(languages.getId());
         languages.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"English","简体中文",s("System default","跟随系统")}));
         languages.setSelection(Math.max(0,Arrays.asList(codes).indexOf(prefs.getString("language","en"))));
         panel.addView(languages,MATCH_PARENT,dp(48));
         Set<String> models = ModelPicker.visible(prefs);
-        panel.addView(modelPicker.settings(models));
+        TextView modelHeader = modelPicker.settings(panel, models);
         gap(panel,8);
         panel.addView(text(s("Records and review","记录和结果查看"),14,GREEN,true));
         CheckBox cameraGps=preference(panel,s("Record phone location for camera photos","记录相机拍照时的手机位置"),FieldLocation.ENABLED,false);
@@ -794,6 +816,15 @@ public class MainActivity extends FieldActivity {
         dialog.setOnDismissListener(d -> key.discard());
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if (models.isEmpty()) {
+                String message = s("Select at least one model.", "请至少选择一个模型。");
+                modelHeader.setError(message);
+                modelHeader.setFocusableInTouchMode(true);
+                modelHeader.requestFocus();
+                wrap.smoothScrollTo(0, modelHeader.getTop());
+                toast(message);
+                return;
+            }
             String value=key.replacement();
             boolean changed=!value.isEmpty();
             try {
@@ -818,13 +849,6 @@ public class MainActivity extends FieldActivity {
             }catch(Exception e){toast(s("Could not store the key securely.","无法安全保存密钥。"));}
         });
     }
-    void export() {
-        exportProject=project;
-        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WheatField-"+project+"-"+System.currentTimeMillis()+".zip");
-        try {startActivityForResult(intent,ZIP);}
-        catch(ActivityNotFoundException e) {toast(s("No app can perform this action.","没有应用可以执行此操作。"));}
-    }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
         if(code==REQUEST_CAMERA_LOCATION) {
@@ -836,21 +860,7 @@ public class MainActivity extends FieldActivity {
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
         if(field.result(request,result,data))return;
-        if(request!=ZIP) {
-            intake.result(request,result,data);
-            return;
-        }
-        long target=exportProject;
-        if(result==RESULT_OK && data!=null && data.getData()!=null) {
-            Uri dest=data.getData();
-            toast(s("Exporting project…","正在导出项目…"));
-            io.execute(()->{
-                try(OutputStream out=getContentResolver().openOutputStream(dest,"wt")) {
-                    Store.ProjectExport snapshot=db.exportSnapshot(target);
-                    Export.write(out,snapshot.name(),snapshot.photos(),snapshot.fieldDesign(),getCacheDir());
-                    runOnUiThread(()->toast(s("Project ZIP exported.","项目 ZIP 已导出。")));
-                } catch(Exception e) { runOnUiThread(()->toast(s("Export failed. Check permissions and storage.","导出失败，请检查权限和存储空间。"))); }
-            });
-        }
+        if(ProjectExportAction.result(this,request,result,data))return;
+        intake.result(request,result,data);
     }
 }

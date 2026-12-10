@@ -12,6 +12,15 @@ public class FieldPlanTest {
         assertEquals("Variety, 2",new org.json.JSONObject(rows.get(0).metadata()).getString("treatment"));
         assertEquals("Line\n2",new org.json.JSONObject(rows.get(1).metadata()).getString("treatment"));
     }
+    @Test public void displaysTheBlockAndPrintedPlotNumberTogether() throws Exception {
+        FieldPlan.Plot plot=FieldPlan.parse(new StringReader("plot_id,plot_number,BLOCK\nTrial-A,007,B2")).get(0);
+        assertEquals("Block B2 · Plot 007",FieldPlan.position(plot.id(),plot.metadata(),false));
+        assertEquals("区组 B2 · 小区 007",FieldPlan.position(plot.id(),plot.metadata(),true));
+        assertEquals("Block B4 · Plot 003",FieldPlan.position("003","{\"block_id\":\"B4\"}",false));
+        assertEquals("Plot 003",FieldPlan.position("003","{\"rep\":\"1\"}",false));
+        assertEquals("",FieldPlan.position("","",false));
+    }
+
     @Test public void rejectsInvalidDesignBeforeReplacement() {
         for(String csv:new String[]{"id\na","plot_id\n","plot_id\nA\nA","plot_id,block\n,1","plot_id,plot_id\na,b","plot_id,block\na,b,c"})
             assertThrows(IllegalArgumentException.class,()->FieldPlan.parse(new StringReader(csv)));
@@ -22,7 +31,9 @@ public class FieldPlanTest {
                 "plot_id,TARGET_IMAGES,Latitude,Longitude,treatment\nA,3,0,-179.5,wet\nB,,,,dry\n"));
         assertEquals(3,plots.get(0).target());
         assertEquals(new FieldSite(0,-179.5),FieldSite.fromPlot(plots.get(0).metadata()));
-        assertEquals(1,plots.get(1).target());
+        assertEquals(3,plots.get(1).target());
+        assertEquals(3,FieldPlan.parse(new StringReader("plot_id\nA")).get(0).target());
+        assertEquals(1,new FieldPlan.Plot("legacy","{}").target());
         assertNull(FieldSite.fromPlot(plots.get(1).metadata()));
         FieldPlan.Plot changed=FieldPlan.settings(plots.get(0),"2","","");
         assertEquals(2,changed.target());

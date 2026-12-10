@@ -1,12 +1,16 @@
 package org.globalwheat.field;
 
+import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.ParcelFileDescriptor;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inspector.WindowInspector;
+import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.TextView;
 import java.util.concurrent.FutureTask;
@@ -47,11 +51,89 @@ final class SettingsMirrorChecks {
             });
             test.runOnMainSync(check);
             check.get();
+            verifyExportPicker(test,a);
             PreflightChecks.verify(test, a, evidence);
             ReviewScreenChecks.verify(test, a, evidence);
         } finally {
             test.runOnMainSync(a::finish);
         }
+    }
+
+    /** Opening the export action requests one folder. Cancel it without reading or exporting field data. */
+    private static void verifyExportPicker(Instrumentation test, MainActivity a) throws Exception {
+        IntentFilter filter=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        Instrumentation.ActivityMonitor picker=test.addMonitor(filter,
+                new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null),true);
+        try {
+            test.runOnMainSync(a.library::projectActions);
+            test.waitForIdleSync();
+            FutureTask<Void> open=new FutureTask<>(()->{
+                String title=a.s("Export project","导出项目");
+                View item=findText(windowContaining(title),title);
+                View ancestor=(View)item.getParent();
+                while(ancestor!=null && !(ancestor instanceof AdapterView<?>)) ancestor=(View)ancestor.getParent();
+                require(ancestor!=null,"Missing project actions list");
+                AdapterView<?> list=(AdapterView<?>)ancestor;
+                int position=list.getPositionForView(item);
+                require(list.performItemClick(item,position,list.getItemIdAtPosition(position)),
+                        "Export project did not open the picker");
+                return null;
+            });
+            test.runOnMainSync(open);
+            open.get();
+            test.waitForIdleSync();
+            require(picker.getHits()==1 && a.exportProject==a.project,
+                    "Library must export the selected project using the folder picker");
+        } finally { test.removeMonitor(picker); }
+    }
+
+    /** Run against an isolated preference file. Changing a checkbox alone never persists it. */
+    static void verifyModelSettings(Instrumentation test, MainActivity a) throws Exception {
+        String model = "YOLO26";
+        String id = "yolo26-ultralytics";
+        int defaults = ModelPicker.visible(a.prefs).size();
+        String header = "Models on Capture  ·  " + defaults + " / " + ModelCatalog.all().size() + "  ▾";
+        uiStep(test,a::settings);
+        uiStep(test,()->{
+            View settings = windowContaining(header);
+            findText(settings,header).performClick();
+            findText(settings,model).performClick();
+            require(!ModelPicker.visible(a.prefs).contains(id),"Model changes must be drafts before Save");
+            settings.findViewById(android.R.id.button2).performClick();
+        });
+        require(!ModelPicker.visible(a.prefs).contains(id),"Cancel must discard model choices");
+
+        uiStep(test,a::settings);
+        String empty = "Models on Capture  ·  0 / " + ModelCatalog.all().size() + "  ▴";
+        uiStep(test,()->{
+            View settings = windowContaining(header);
+            findText(settings,header).performClick();
+            for (ModelCatalog.Spec spec : ModelCatalog.all()) {
+                if (spec.visibleByDefault()) findText(settings,spec.title()).performClick();
+            }
+            require(findText(settings,empty)!=null,"All default models must be unchecked before Save");
+            settings.findViewById(android.R.id.button1).performClick();
+        });
+        uiStep(test,()->{
+            View settings = windowContaining(empty);
+            TextView control = (TextView)findText(settings,empty);
+            require("Select at least one model.".contentEquals(control.getError()==null ? "" : control.getError()),
+                    "Empty selection must show the validation error in Settings");
+            require(ModelPicker.visible(a.prefs).size()==defaults,"Invalid Save must preserve the previous model list");
+            findText(settings,model).performClick();
+            settings.findViewById(android.R.id.button1).performClick();
+        });
+        require(ModelPicker.visible(a.prefs).equals(java.util.Collections.singleton(id)),
+                "One Save must persist the selection and update the Capture model");
+        require(a.model().equals(id),"The selected Capture model must remain visible");
+    }
+
+    // Dialog attachment and button dismissal go through the main looper between user actions.
+    private static void uiStep(Instrumentation test, Runnable action) throws Exception {
+        FutureTask<Void> step = new FutureTask<>(action, null);
+        test.runOnMainSync(step);
+        step.get();
+        test.waitForIdleSync();
     }
 
     private static View windowContaining(String label) {
