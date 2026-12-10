@@ -61,6 +61,7 @@ final class ReviewScreenChecks {
                 checkLayers(test,a,"Spikelet detections",false,false,false);
                 verifyGwhs(test,a,fixture,trial,uri,evidence);
                 verifyRecordCard(test,a,fixture,uri,evidence);
+                FieldDesignPreviewChecks.verify(test,a,fixture,trial,uri,evidence);
                 verifyQueueAndSettings(test,a,fixture,trial,uri);
             } finally {
                 test.runOnMainSync(() -> {
@@ -217,9 +218,11 @@ final class ReviewScreenChecks {
 
     // Only the synthetic screen is rendered. The optional evidence stays in the test run's cache.
     static void capture(Instrumentation test, Activity activity, String name) throws Exception {
+        capture(test,activity,activity.findViewById(android.R.id.content),name);
+    }
+    static void capture(Instrumentation test, Activity activity, View content, String name) throws Exception {
         test.waitForIdleSync();
         FutureTask<Bitmap> frame=new FutureTask<>(() -> {
-            View content=activity.findViewById(android.R.id.content);
             // The test may run with the display asleep and a pending layout traversal.
             int width = content.getWidth(), height = content.getHeight();
             content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

@@ -33,6 +33,7 @@ final class FieldCapture {
             a.block(actions,6);
             return;
         }
+        previewButton(()->FieldDesignPreview.open(a,session));
         boolean active=t.index()<t.total();
         String label;
         if (active) {
@@ -56,6 +57,27 @@ final class FieldCapture {
             }).setNegativeButton(android.R.string.cancel,null).show();
         }),6);
     }
+    private void previewButton(Runnable open) {
+        a.block(a.button(a.s("Review field design","查看田间设计"),MainActivity.GREEN,MainActivity.MINT,open),4);
+    }
+
+    void reviewEntry() {
+        if(!a.library.all) {
+            long session=a.library.session;
+            if(current(session).total()>0)previewButton(()->FieldDesignPreview.open(a,session));
+            return;
+        }
+        java.util.Map<Long,String> sessions=FieldRoute.plannedSessions(a.db.getReadableDatabase(),a.project);
+        if(sessions.isEmpty())return;
+        List<Long> ids=new java.util.ArrayList<>(sessions.keySet());
+        previewButton(()->{
+            if(ids.size()==1)FieldDesignPreview.open(a,ids.get(0));
+            else new AlertDialog.Builder(a).setTitle(a.s("Choose a session","选择采集批次"))
+                    .setItems(sessions.values().toArray(new String[0]),(dialog,i)->FieldDesignPreview.open(a,ids.get(i)))
+                    .setNegativeButton(android.R.string.cancel,null).show();
+        });
+    }
+
     private LinearLayout form() {
         LinearLayout form=a.column();
         a.pad(form,20,10);
@@ -130,8 +152,8 @@ final class FieldCapture {
     }
     private void pick(long session) {
         new AlertDialog.Builder(a).setTitle(a.s("Import field design","导入田间设计"))
-                .setMessage(a.s("Use one CSV row per plot, in walking order. Include plot_id or plot_number. Optional columns include target_images, latitude and longitude.",
-                        "CSV 每行一个小区，按田间行走顺序排列。请包含 plot_id 或 plot_number 列，可附加 target_images、latitude 和 longitude。"))
+                .setMessage(a.s("Use one CSV row per plot, in walking order. Include plot_id or plot_number. Use block, row and column for the layout, target_images for the photo quota, and latitude and longitude for location.",
+                        "CSV 每行一个小区，按田间行走顺序排列。请包含 plot_id 或 plot_number 列，用 block、row、column 指定布局，target_images 设置照片目标数，latitude 和 longitude 记录位置。"))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(a.s("Save sample CSV","保存示例 CSV"),(d,w)->{
                     Intent dest=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -200,7 +222,12 @@ final class FieldCapture {
                                             if(!a.db.sessions(project).containsKey(session))throw new IllegalStateException();
                                             FieldRoute.install(a.db.getWritableDatabase(),session,plots);
                                         }
-                                        a.runOnUiThread(()->{if(!a.isDestroyed())a.draw(true);});
+                                        a.runOnUiThread(()->{
+                                            if(a.isDestroyed())return;
+                                            a.draw(true);
+                                            if(a.tab==0 && a.project==project && a.library.session==session)
+                                                FieldDesignPreview.open(a,session);
+                                        });
                                     } catch(RuntimeException failure) {
                                         a.runOnUiThread(()->a.toast(a.s("Could not save this field design.","未能保存田间设计。")));
                                     }

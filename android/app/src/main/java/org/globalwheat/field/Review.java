@@ -153,6 +153,7 @@ final class Review {
         checks.clear();total=filteredCount=filteredSum=resetFilter=null;
     }
     void project() {
+        a.field.reviewEntry();
         Map<String,List<Photo>> groups=new LinkedHashMap<>();
         for(Photo p:a.photos)if(p.done())groups.computeIfAbsent(p.options().group(),k->new ArrayList<>()).add(p);
         List<Photo> runs=new ArrayList<>();

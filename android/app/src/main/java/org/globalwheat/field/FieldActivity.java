@@ -42,7 +42,7 @@ abstract class FieldActivity extends Activity {
         v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x302eb872),null,mask));
         v.setFocusable(true);
     }
-    void mark(TextView t,boolean active) {
+    void mark(View t,boolean active) {
         t.setSelected(active);
         if(active) {
             GradientDrawable fill=new GradientDrawable();

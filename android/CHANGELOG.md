@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.16.0 (build 25)
+
+- Review a session's field design after importing or creating plots. See the current plot and each plot’s saved photo count against its target.
+- Read plots by block and field row and column. Designs without usable coordinates show sampling order within each block.
+
 ## 1.15.0 (build 24)
 
 - See how many photos and analyses are included when exporting an entire project from Library.

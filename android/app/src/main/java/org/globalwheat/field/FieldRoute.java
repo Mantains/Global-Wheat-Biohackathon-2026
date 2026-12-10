@@ -105,6 +105,15 @@ final class FieldRoute {
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
+    static Map<Long,String> plannedSessions(SQLiteDatabase db,long project) {
+        Map<Long,String> sessions=new java.util.LinkedHashMap<>();
+        try(Cursor c=db.rawQuery("SELECT s.id,s.name FROM sessions s JOIN session_routes r ON s.id=r.session "
+                +"WHERE s.project=? AND r.total>0 ORDER BY s.id DESC",Store.args(project))) {
+            while(c.moveToNext())sessions.put(c.getLong(0),c.getString(1));
+        }
+        return sessions;
+    }
+
     static List<Stop> stops(SQLiteDatabase db,long session) {
         List<Stop> plots=new ArrayList<>();
         try(Cursor c=db.rawQuery("SELECT plot,metadata,captured FROM field_plots WHERE session=? ORDER BY pos",Store.args(session))) {

@@ -32,18 +32,20 @@ public final class FieldPlan {
 
     private static String fieldValue(String metadata,String... keys) {
         if (metadata == null || metadata.isEmpty()) return "";
-        try {
-            JSONObject fields = new JSONObject(metadata);
-            for (String key : keys) {
-                for (Iterator<String> names=fields.keys(); names.hasNext();) {
-                    String name=names.next();
-                    if (name.equalsIgnoreCase(key) && !fields.isNull(name)) {
-                        String value=fields.optString(name).trim();
-                        if (!value.isEmpty()) return value;
-                    }
+        try { return fieldValue(new JSONObject(metadata),keys); }
+        catch(org.json.JSONException ignored) { return ""; }
+    }
+
+    static String fieldValue(JSONObject fields,String... keys) {
+        for (String key : keys) {
+            for (Iterator<String> names=fields.keys(); names.hasNext();) {
+                String name=names.next();
+                if (name.equalsIgnoreCase(key) && !fields.isNull(name)) {
+                    String value=fields.optString(name).trim();
+                    if (!value.isEmpty()) return value;
                 }
             }
-        } catch(org.json.JSONException ignored) { /* Historical records may have no field metadata. */ }
+        }
         return "";
     }
 
