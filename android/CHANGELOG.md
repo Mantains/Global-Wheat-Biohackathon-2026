@@ -4,6 +4,8 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+- Tap a peduncle or another structure in a GWHS full profile to inspect its saved mask and measurements. Only spikelets contribute to the spikelet count.
+
 ## 1.17.1 (build 27)
 
 - Save a sample field design with 300 accessions in three complete blocks. Tap a plot on the map to read its accession.

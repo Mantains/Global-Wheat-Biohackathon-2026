@@ -129,6 +129,12 @@ public class GwhsProfileTest {
         Assert.assertEquals(1, result.getInt("other_structure"));
         Assert.assertEquals(0, result.getJSONArray("spikelets").length());
         Assert.assertEquals(1, result.getInt("unmatched_symptoms"));
+        JSONObject raw=GwhsProfile.savedStructure(base,1);
+        Assert.assertEquals("peduncle",raw.getString("category"));
+        Assert.assertEquals(0.9,raw.getDouble("score"),1e-9);
+        Assert.assertEquals(6,CropData.mask(raw,W,H).cardinality());
+        Assert.assertNull(GwhsProfile.savedStructure(base,3)); // Symptom IDs belong to a different layer.
+
     }
 
     @Test

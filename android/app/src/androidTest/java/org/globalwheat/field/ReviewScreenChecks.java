@@ -150,7 +150,9 @@ final class ReviewScreenChecks {
         Store.Photo p=fixture.photos(1).get(0);
         // A 60-column vertical band in the 800 x 1200 oriented synthetic image.
         String geometry="\"bbox\":[300,0,60,1200],\"rle\":{\"size\":[1200,800],\"counts\":\"Pbo:PZV2PdS`0\"}";
-        String structure="{\"model\":\""+GwhsProfile.STRUCTURE+"\",\"objects\":[{\"idx\":7,\"category\":\"spikelet_-_terminal\",\"score\":0.92,"+geometry+"}]}";
+        String peduncle="\"idx\":24,\"category\":\"peduncle\",\"score\":0.76,\"bbox\":[600,0,60,1200],"
+                +"\"rle\":{\"size\":[1200,800],\"counts\":\"PToe0PZV2PRT5\"}";
+        String structure="{\"model\":\""+GwhsProfile.STRUCTURE+"\",\"objects\":[{\"idx\":7,\"category\":\"spikelet_-_terminal\",\"score\":0.92,"+geometry+"},{"+peduncle+"}]}";
         String symptom="{\"model\":\""+GwhsProfile.SYMPTOM+"\",\"objects\":[{\"idx\":81,\"category\":\"Brown-Spikelet\",\"score\":0.8,"+geometry+"}]}";
         Profile.write(p.result(),structure);
         Profile.write(GwhsProfile.symptomFile(p.result()),symptom);
@@ -164,6 +166,47 @@ final class ReviewScreenChecks {
         clickRow(test,a,"Spikelet #7");
         await(test,a,"Symptom #81 · mask IoU 1.00");
         await(test,a,"Symptom · Brown · 80.0%");
+        test.runOnMainSync(a::onBackPressed);
+        clickRow(test,a,"Image");
+        await(test,a,"Tap a target for details. Pinch to zoom.");
+        test.runOnMainSync(()->{
+            View mask=PreflightChecks.find(a.root,"Mask");
+            Overlay overlay=findOverlay(mask.getRootView());
+            float scale=Math.min((float)overlay.getWidth()/p.w(),(float)overlay.getHeight()/p.h());
+            float x=overlay.getWidth()/2f+(630-p.w()/2f)*scale;
+            long time=SystemClock.uptimeMillis();
+            for(int action:new int[]{android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP}) {
+                android.view.MotionEvent tap=android.view.MotionEvent.obtain(time,time,action,x,overlay.getHeight()/2f,0);
+                overlay.dispatchTouchEvent(tap);
+                tap.recycle();
+            }
+        });
+        await(test,a,"Peduncle #24");
+        await(test,a,"Excluded from the spikelet count.");
+        await(test,a,"Pinch to zoom. Drag to inspect details.");
+        test.runOnMainSync(()->{
+            Overlay overlay=findOverlay(a.root);
+            LibraryChecks.check(overlay.data.heads.size()==1 && overlay.data.heads.get(0).idx()==24);
+            LibraryChecks.check(overlay.masks.getPixel(630,600)!=0 && overlay.masks.getPixel(330,600)==0);
+            CheckBox toggle=(CheckBox)PreflightChecks.find(a.root,"Mask");
+            toggle.performClick();
+            LibraryChecks.check(!overlay.mask);
+            toggle.performClick();
+        });
+        if(evidence) capture(test,a,"peduncle-mask");
+        test.runOnMainSync(a::onBackPressed);
+        clickRow(test,a,"Traits");
+        await(test,a,"Spikelets 1 · Profiles 1");
+        await(test,a,"Peduncles 1 · Unpaired symptom detections 0");
+    }
+
+    private static Overlay findOverlay(View view) {
+        if(view instanceof Overlay overlay)return overlay;
+        if(view instanceof android.view.ViewGroup group)for(int i=0;i<group.getChildCount();i++) {
+            Overlay child=findOverlay(group.getChildAt(i));
+            if(child!=null)return child;
+        }
+        return null;
     }
 
     private static void checkLayers(Instrumentation test, MainActivity a, String description,

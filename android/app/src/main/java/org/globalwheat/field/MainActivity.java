@@ -622,12 +622,11 @@ public class MainActivity extends FieldActivity {
                 Prediction data=raw==null?null:new Prediction(raw,p.w(),p.h());
                 if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
                 Map<Integer,Integer> anchors = new HashMap<>();
-                if (gwhs && p.done() && focus<0 && onHit!=null) {
+                if (gwhs && shown==Profile.Pass.SYMPTOMS && focus<0 && onHit!=null) {
                     org.json.JSONArray items=new org.json.JSONObject(Profile.read(Profile.summary(p.result()))).getJSONArray("spikelets");
                     for(int i=0;i<items.length();i++) {
                         org.json.JSONObject item=items.getJSONObject(i);
-                        if(shown!=Profile.Pass.SYMPTOMS) anchors.put(item.getInt("idx"),item.getInt("idx"));
-                        else if(!item.isNull("symptom_idx")) anchors.put(item.getInt("symptom_idx"),item.getInt("idx"));
+                        if(!item.isNull("symptom_idx")) anchors.put(item.getInt("symptom_idx"),item.getInt("idx"));
                     }
                 }
                 List<String> legend=new ArrayList<>();
@@ -648,11 +647,10 @@ public class MainActivity extends FieldActivity {
                     if(pass!=generation || isDestroyed())return;
                     Overlay overlay=new Overlay(this,bmp,masks,data,palette);
                     overlay.showIds=gwhs || ((profile || onHit!=null) && shown==Profile.Pass.SPIKELETS);
-                    if(gwhs && focus<0 && onHit!=null) overlay.onHit=id->{
+                    if(gwhs && shown==Profile.Pass.SYMPTOMS && focus<0 && onHit!=null) overlay.onHit=id->{
                         Integer anchor=anchors.get(id);
                         if(anchor!=null)onHit.accept(anchor);
-                        else toast(shown==Profile.Pass.SYMPTOMS?s("No paired structure spikelet.","没有对应的结构小穗。"):
-                                s("This structure is excluded from the spikelet count.","此结构不计入小穗数。"));
+                        else toast(s("No paired structure spikelet.","没有对应的结构小穗。"));
                     };
                     else if(shown==Profile.Pass.SPIKELETS && focus<0)overlay.onHit=onHit;
                     if(focus>=0)overlay.focusSelection();

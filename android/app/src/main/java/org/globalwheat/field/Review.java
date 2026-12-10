@@ -408,15 +408,18 @@ final class Review {
         } else loadTraits(Collections.singletonList(p),true);
     }
     void focused(Photo p) {
-        a.block(a.text(name(p)+" #"+a.highlight,22,INK,true),6);
+        String kind=p.options().gwhs()?a.s("Structure","结构"):name(p);
+        TextView title=a.text(kind+" #"+a.highlight,22,INK,true);
+        a.block(title,6);
         a.showImage(p,null);
-        readItems(p);
+        readItems(p,title);
     }
     String name(Photo p) {
         String group=p.options().group();
         return SPIKE.equals(group)?a.s("Spikelet","小穗"):HEAD.equals(group)?a.s("Head","麦穗"):a.s("Object","目标");
     }
-    void readItems(Photo p) {
+    void readItems(Photo p,TextView title) {
+        int focus=a.highlight;
         int generation=a.generation;
         LinearLayout panel=a.column();a.block(panel,10);
         panel.addView(a.text(a.s("Reading saved detections…","正在读取检测结果…"),14,GRAY,false));
@@ -424,10 +427,21 @@ final class Review {
             try {
                 JSONArray items=p.full()?new JSONObject(Profile.read(Profile.summary(p.result()))).getJSONArray("spikelets")
                         :new JSONObject(Profile.read(p.result())).getJSONArray("objects");
+                int at=indexOf(items,focus);
+                // The profile summary contains only counted spikelets. Other structure masks live in the raw layer.
+                JSONObject structure=at<0 && p.options().gwhs()?GwhsProfile.savedStructure(p.result(),focus):null;
                 a.runOnUiThread(()->{
                     if(a.generation!=generation||a.isDestroyed())return;
                     panel.removeAllViews();
-                    showMetrics(panel,p,items);
+                    if(structure!=null) {
+                        String category=GwhsTraits.label(structure.optString("category"),a.chinese);
+                        title.setText(category+" #"+focus);
+                        panel.addView(a.text(a.s("Excluded from the spikelet count.","不计入小穗数量。"),14,GRAY,false));
+                        measurements(panel,structure);
+                    } else if(at>=0) {
+                        title.setText(name(p)+" #"+focus);
+                        showMetrics(panel,p,items,at);
+                    } else panel.addView(a.text(a.s("Detection unavailable","检测结果不可用"),15,RED,true));
                 });
             }catch(Exception e){unavailable(panel,generation);}
         });
@@ -437,11 +451,11 @@ final class Review {
         String area=item.isNull(key)?a.s("Area unavailable","面积未知"):item.optLong(key)+" px²";
         return area+(item.isNull("score")?"":String.format(Locale.US,a.s("   /   Score %.3f","   /   分数 %.3f"),item.optDouble("score")));
     }
-    void showMetrics(LinearLayout panel,Photo p,JSONArray items) {
-        int index=0;
-        while(index<items.length() && items.optJSONObject(index).optInt("idx")!=a.highlight)index++;
-        if(index==items.length()){panel.addView(a.text(a.s("Detection unavailable","检测结果不可用"),15,RED,true));return;}
-        final int at=index;
+    private static int indexOf(JSONArray objects,int id) throws JSONException {
+        for(int i=0;i<objects.length();i++)if(objects.getJSONObject(i).getInt("idx")==id)return i;
+        return -1;
+    }
+    void showMetrics(LinearLayout panel,Photo p,JSONArray items,int at) {
         JSONObject item=items.optJSONObject(at);
         LinearLayout step=a.row();
         TextView prev=a.button(a.s("‹  Previous","‹  上一个"),GREEN,MINT,()->inspect(items.optJSONObject(at-1).optInt("idx")));
@@ -466,9 +480,7 @@ final class Review {
         if (!p.full() && !item.isNull("category")) {
             panel.addView(a.text(a.s("Predicted class · ","预测类别 · ") + item.optString("category"),16,GREEN,true));
         }
-        heading(panel,a.s("Measurements","测量数据"));
-        panel.addView(a.text(measure(item),15,INK,true));
-        panel.addView(a.text(a.s("Box [x, y, width, height] in pixels\n","边框 [x, y, 宽, 高]（像素）\n")+item.optJSONArray("bbox"),14,GRAY,false));
+        measurements(panel,item);
         if(!p.full() || p.options().gwhs())return;
         heading(panel,a.s("Trait coverage","性状覆盖率"));
         panel.addView(a.text(a.s("Share of the selected mask covered by each class. Over 50% is required for a label.","各类别覆盖当前掩膜的比例。超过 50% 才会分配标签。"),14,GRAY,false));
@@ -485,6 +497,11 @@ final class Review {
             }
             panel.addView(card);
         }
+    }
+    private void measurements(LinearLayout panel,JSONObject item) {
+        heading(panel,a.s("Measurements","测量数据"));
+        panel.addView(a.text(measure(item),15,INK,true));
+        panel.addView(a.text(a.s("Box [x, y, width, height] in pixels\n","边框 [x, y, 宽, 高]（像素）\n")+item.optJSONArray("bbox"),14,GRAY,false));
     }
     void unavailable(LinearLayout panel,int generation) {
         a.runOnUiThread(()->{
