@@ -56,11 +56,17 @@ final class FieldCapture {
                 })
                 .setPositiveButton(a.s("Choose CSV","选择 CSV"),(d,w)->chooseCsv(session)).show();
     }
+    static Intent fieldDesignPicker() {
+        return new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                        "text/csv", "text/comma-separated-values", "text/plain", "application/csv",
+                        "application/vnd.ms-excel", "application/octet-stream"
+                });
+    }
+
     private void chooseCsv(long session) {
         importSession = session;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/plain","application/csv","application/vnd.ms-excel","application/octet-stream"});
-        try { a.startActivityForResult(intent,PICK_PLAN); }
+        try { a.startActivityForResult(fieldDesignPicker(),PICK_PLAN); }
         catch(android.content.ActivityNotFoundException e) { a.toast(a.s("No document picker available.","没有可用的文件选择器。")); }
     }
     boolean result(int request,int result,Intent data) {

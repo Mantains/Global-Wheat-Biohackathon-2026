@@ -4,6 +4,10 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.12.1 (build 20)
+
+- Select field design CSV files that Android Downloads labels as comma-separated values, including the saved sample.
+
 ## 1.12.0 (build 19)
 
 - Start a single-ear full profile with GWHS Structure and Symptom. Adjust the two confidence thresholds or choose the eight-pass SPROUT recipe in Parameters.
