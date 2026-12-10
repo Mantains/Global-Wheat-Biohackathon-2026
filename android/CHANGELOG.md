@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.17.0 (build 26)
+
+- Pan and pinch to explore a large field design offline. Find a plot by its ID or printed number, jump to the current plot, or fit the whole field on screen.
+- Tap a plot to see its block, position and photo progress. At a distance, colors show where collection is complete.
+
 ## 1.16.0 (build 25)
 
 - Review a session's field design after importing or creating plots. See the current plot and each plot’s saved photo count against its target.

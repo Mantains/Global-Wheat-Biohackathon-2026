@@ -1,0 +1,24 @@
+* {box-sizing:border-box}
+html,body {height:100%;margin:0}
+body {font:1rem/1.35 Roboto,system-ui,sans-serif;color:#193e33;display:flex;flex-direction:column;background:#fff}
+header,footer {padding:8px 14px;flex:none}
+header {position:relative;z-index:1000}
+form,nav,#legend {display:flex;gap:8px;align-items:center}
+nav {margin-top:5px}
+button,input {font:inherit;min-height:48px;border-radius:8px}
+button {border:1px solid #c1d5ca;background:#eff6f0;color:#17553c;padding:4px 12px;font-weight:600;cursor:pointer}
+button:disabled {opacity:.5}
+#find {background:#216342;color:white}
+input {min-width:0;flex:1;padding:6px 12px;border:1px solid #9bb1a5;color:#193e33;background:white}
+#matches {position:absolute;top:56px;left:14px;right:14px;max-height:28vh;overflow:auto;background:white;border:1px solid #9bb1a5;border-radius:8px;padding:4px;box-shadow:0 3px 12px #163c3022}
+#matches button {width:100%;text-align:start;margin:1px 0}
+#map {flex:1;min-height:0;background:#f3f5ef;outline-offset:-3px}
+.leaflet-touch .leaflet-bar a {width:48px;height:48px;line-height:48px;color:#20573e}
+footer {border-top:1px solid #c1d5ca;overflow:auto;max-height:32%}
+#legend {flex-wrap:wrap;font-size:.83rem;color:#374d43;gap:4px 12px;margin:4px 0}
+#legend span::before {content:'';display:inline-block;width:10px;height:10px;margin-right:5px;border:1px solid #557367;border-radius:2px}
+#pending::before {background:#dce6df}
+#partial::before {background:#ecc071}
+#done::before {background:#73b889}
+#selection {overflow-wrap:anywhere;font-size:.9rem}
+@media (max-height:420px) {header {display:flex;gap:6px;padding:2px 6px} form {flex:1} nav {margin:0} footer {padding:2px 8px} #legend {display:none}}

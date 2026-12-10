@@ -57,3 +57,9 @@ Plot progress counts successful acquisitions within the SQLite transaction that 
 Each successful acquisition gets the next number for its original experiment, session and plot. Unassigned photos have their own sequence within the session. SQLite allocates the number in the transaction that creates the capture and advances the field route. A retry or a new analysis of the same acquisition keeps the original number.
 
 Migration assigns numbers in ascending original capture ID order, even when only a later analysis survives. A moved record keeps its capture scope. Removing individual records leaves the counter at its highest assigned number while that scope has any surviving captures. Removing its last capture resets the next number to 1. The permanent image ID in the records table distinguishes images across resets. New exports resolve visible filename collisions within the destination. Existing gallery files retain their names. Use a schema-7-compatible build with the same signing identity to reopen an upgraded database.
+
+### Offline field layout
+
+The field design viewer uses [Leaflet 1.9.4](https://github.com/Leaflet/Leaflet/tree/v1.9.4) for its flat coordinate system, gestures, controls and canvas tile lifecycle. [RBush 3.0.1](https://github.com/mourner/rbush/tree/v3.0.1) indexes plot and block rectangles for visible-tile drawing and hit testing. Both browser distributions and their licenses ship in Android assets. A capped in-memory overview replaces individual shapes at distant zoom levels.
+
+FieldMapAssets serves a consistent snapshot of one session and an allowlist of bundled files to the WebView. The viewer has no native scripting bridge, file access or external network access. Refresh progress by reopening the viewer.

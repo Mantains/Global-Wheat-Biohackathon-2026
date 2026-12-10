@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="map.css">
+<title>Field design</title>
+</head><body>
+<header>
+<form id="search"><input id="query" type="search" autocomplete="off" enterkeyhint="search"><button id="find"></button></form>
+<div id="matches" aria-live="polite" hidden></div>
+<nav><button id="fit"></button><button id="current"></button></nav>
+</header>
+<main id="map"></main>
+<footer><strong id="summary" role="status"></strong>
+<div id="legend"><span id="pending"></span><span id="partial"></span><span id="done"></span></div>
+<div id="selection" aria-live="polite"></div></footer>
+<script src="leaflet.js"></script><script src="rbush.js"></script><script src="layout.js"></script><script src="map.js"></script>
+</body></html>
