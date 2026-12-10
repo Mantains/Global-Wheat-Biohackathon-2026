@@ -8,13 +8,13 @@
 | --- | --- | --- |
 | The trial coordinator prepares the walk | Import a CSV for the collection session and confirm the plot order on the phone. For an ARC(B)D trial, include the allocated check and test plots in walking order. | The preview retains identifiers such as 001. An invalid replacement leaves the current design available. |
 | The field researcher photographs a plot | Check the active plot before opening the camera. Inspect the oriented source image, frame the target region and select the analysis JPEG resolution. | The original is available after cropping. Canceling a record leaves the same plot selected. Saving it also records the plot assignment. |
-| The researcher samples the next plot | Advance after saving, or keep the same plot to take another view. | The next visit can be resumed offline. A rerun of an existing record consumes no plot. |
+| The researcher samples the next plot | Advance when the current plot reaches its target, or keep the same plot to take another view. | The next visit can be resumed offline. A rerun of an existing record leaves the sampling count unchanged. |
 | A reviewer checks a multi-spike photo | Open the analysis, choose a detected spike, then inspect its spikelets. | Each spikelet has a parent spike. A spike with a completed empty result has a count of zero. A missing result remains pending. |
 
 ## On the phone
 
 1. In **Capture**, select the project and session. Tap **Create plots** for a numbered walk or **Import field design → Choose CSV** for an existing layout. Preview the sampling order and tap **Use design**. To try the example, use **Save sample CSV** and then import it. It has 900 plots, with 300 synthetic accessions in each of three blocks and a target of three photos per plot.
-2. Open **Review field design** on Capture or Review. Use **Fit field**, drag or pinch to navigate, and use **Find** to locate a plot by full ID or printed number. Tap a plot to see its accession and progress when those are available. **Current plot** centers the map on the active plot. To change the capture assignment, use the active plot button on Capture and tap **Choose plot**.
+2. Open **Review field design** on Capture or Review. Use **Fit field**, drag or pinch to navigate, and use **Find** to locate a plot by full ID or printed number. Tap a plot to see its progress and any accession entered in the design. **Current plot** centers the map on the active plot. To change the capture assignment, use the active plot button on Capture and tap **Choose plot**.
 3. If the photo contains several spikes and you want an individual count for each, choose **Spikelets per spike** on Capture before taking or importing it. On a completed record, **Count spikelets per spike** starts a separate analysis of the saved photo.
 
 In **Prepare photo**, drag a corner or tap **Crop coordinates**. Choose **Fast** or **High resolution** to see the upload dimensions. **Full image** restores the original frame. **Save photo** confirms the displayed region and plot.
