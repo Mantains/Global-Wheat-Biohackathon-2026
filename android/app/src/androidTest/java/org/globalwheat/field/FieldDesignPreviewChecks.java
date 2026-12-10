@@ -28,7 +28,6 @@ final class FieldDesignPreviewChecks {
         File csv=File.createTempFile("field-preview-",".csv",a.getCacheDir());
         String design="plot_id,block,row,column,target_images\n001,B1,1,1,1\n002,B1,1,2,2\n003,B1,1,3,1\n"
                 +"006,B2,2,3,2\n005,B2,2,2,1\n004,B2,2,1,1\n";
-        Files.write(csv.toPath(),design.getBytes(StandardCharsets.UTF_8));
         IntentFilter picker=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.addDataType("*/*");
@@ -36,6 +35,10 @@ final class FieldDesignPreviewChecks {
                 new Instrumentation.ActivityResult(Activity.RESULT_OK,new Intent().setData(Uri.fromFile(csv))),true);
         boolean allSessions=a.library.all;
         try {
+            long sample=fixture.session(1,0,"300-accession trial");
+            test.runOnMainSync(()->{a.project=1;a.tab=0;a.detail=0;a.library.session=sample;a.draw(false);});
+            roundTripSample(test,a,csv,evidence);
+            Files.write(csv.toPath(),design.getBytes(StandardCharsets.UTF_8));
             test.runOnMainSync(()->{a.project=1;a.tab=0;a.detail=0;a.library.session=session;a.draw(false);});
             click(test,"Import field design");
             click(test,"Choose CSV");
@@ -110,6 +113,37 @@ final class FieldDesignPreviewChecks {
             if(!current.equals(FieldRoute.current(fixture.getReadableDatabase(),session)))
                 throw new AssertionError("Preview changed the sampling route");
         } finally {test.runOnMainSync(()->a.library.all=allSessions);test.removeMonitor(monitor);csv.delete();}
+    }
+
+    private static void roundTripSample(Instrumentation test,MainActivity a,File csv,boolean evidence) throws Exception {
+        IntentFilter picker=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.addDataType("text/csv");
+        Instrumentation.ActivityMonitor save=test.addMonitor(picker,
+                new Instrumentation.ActivityResult(Activity.RESULT_OK,new Intent().setData(Uri.fromFile(csv))),true);
+        try {
+            click(test,"Import field design");
+            click(test,"Save sample CSV");
+            byte[] expected;
+            try(java.io.InputStream input=a.getAssets().open("field-design.csv")) {
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                byte[] buffer=new byte[4096];
+                for(int n;(n=input.read(buffer))!=-1;)bytes.write(buffer,0,n);
+                expected=bytes.toByteArray();
+            }
+            long deadline=SystemClock.elapsedRealtime()+5000;
+            while(csv.length()<expected.length && SystemClock.elapsedRealtime()<deadline) SystemClock.sleep(30);
+            if(!java.util.Arrays.equals(expected,Files.readAllBytes(csv.toPath())))throw new AssertionError("Incomplete sample export");
+            click(test,"Import field design");
+            click(test,"Choose CSV");
+            click(test,"Use design");
+            WebView web=ready(test,"0/900 plots complete");
+            check(test,web,"field.plots.every(p=>p.target===3 && p.accession) && field.byId.size===900");
+            check(test,web,"field.blockTree.all().length===3 && field.blockTree.all().every(b=>b.block.positioned && b.block.plots.length===300 && new Set(b.block.plots.map(p=>p.accession)).size===300)");
+            check(test,web,"el('selection').textContent.includes('0/3') && el('selection').textContent.includes('ACC-027')");
+            if(evidence)capture(test,a,"field-map-sample");
+            click(test,"Close");
+        } finally {test.removeMonitor(save);}
     }
 
     private static WebView ready(Instrumentation test,String summary) throws Exception {

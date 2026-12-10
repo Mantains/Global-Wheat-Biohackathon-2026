@@ -49,11 +49,13 @@ public final class FieldPlan {
         return "";
     }
 
+    static final String DEFAULT_TARGET = "3";
     static final int MAX_ROWS = 100_000;
     private static final int MAX_CHARS = 4_000_000, MAX_COLUMNS = 512;
 
     private FieldPlan() {}
 
+    // Saved designs from before per-plot targets used one photo per plot.
     static int target(String metadata) {
         return metadata.isEmpty() ? 1 : Math.max(1,object(metadata).optInt("target_images",1));
     }
@@ -174,7 +176,7 @@ public final class FieldPlan {
                 }
                 String target = value(record,targetColumn);
                 try {
-                    plots.add(settings(new Plot(id,metadata.toString()),target.isEmpty() ? "1" : target,
+                    plots.add(settings(new Plot(id,metadata.toString()),target.isEmpty() ? DEFAULT_TARGET : target,
                             value(record,latitudeColumn),value(record,longitudeColumn)));
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException("Plot " + id + ": " + e.getMessage(),e);

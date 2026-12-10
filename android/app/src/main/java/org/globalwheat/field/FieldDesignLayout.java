@@ -13,7 +13,7 @@ import org.json.JSONObject;
 /** Group saved plots without changing the walking route. Coordinates are scoped to each block. */
 record FieldDesignLayout(List<Block> blocks,int total,int complete) {
     record Position(int row,int column) {}
-    record Tile(String id,String number,int saved,int target,Position position) {
+    record Tile(String id,String number,String accession,int saved,int target,Position position) {
         boolean complete() { return saved>=target; }
     }
     record Block(String name,List<Tile> tiles,int complete,boolean positioned) {}
@@ -27,7 +27,7 @@ record FieldDesignLayout(List<Block> blocks,int total,int complete) {
             String number=FieldPlan.fieldValue(fields,"plot_number");
             Position position=position(FieldPlan.fieldValue(fields,"row"),FieldPlan.fieldValue(fields,"column","col"));
             groups.computeIfAbsent(group,k->new ArrayList<>()).add(new Tile(plot.id(),
-                    number.isEmpty()?plot.id():number,stop.captured(),Math.max(1,fields.optInt("target_images",1)),
+                    number.isEmpty()?plot.id():number,FieldPlan.fieldValue(fields,"accession","accession_id"),stop.captured(),Math.max(1,fields.optInt("target_images",1)),
                     position));
         }
         List<Block> blocks=new ArrayList<>();

@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.17.1 (build 27)
+
+- Save a sample field design with 300 accessions in three complete blocks. Tap a plot on the map to read its accession.
+- Start new plots with a target of three photos. Imported targets and existing sessions keep their own values.
+
 ## 1.17.0 (build 26)
 
 - Pan and pinch to explore a large field design offline. Find a plot by its ID or printed number, jump to the current plot, or fit the whole field on screen.

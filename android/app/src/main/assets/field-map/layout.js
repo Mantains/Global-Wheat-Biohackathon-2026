@@ -58,6 +58,24 @@ function arrange(data) {
         width, height, overview};
 }
 
+// Keep block names legible when the natural header is smaller than the screen font.
+function overviewLabels(ctx,bounds,scale) {
+    for (const box of field.blockTree.search(bounds)) {
+        if (box.width*scale < 85 || box.height*scale < 42) continue;
+        ctx.save();
+        ctx.translate(box.minX,box.minY);
+        ctx.scale(1/scale,1/scale);
+        ctx.font = 'bold 13px sans-serif';
+        const label = blockName(box.block)+' · '+box.block.complete+'/'+box.block.plots.length;
+        const maxWidth = Math.min(box.width*scale,ctx.measureText(label).width+10);
+        ctx.fillStyle = '#e0eadf';
+        ctx.fillRect(0,0,maxWidth,19);
+        ctx.fillStyle = '#294c3a';
+        ctx.fillText(label,5,14,maxWidth-9);
+        ctx.restore();
+    }
+}
+
 const FieldTiles = L.GridLayer.extend({
     createTile(coords) {
         const tile = document.createElement('canvas');
@@ -71,6 +89,7 @@ const FieldTiles = L.GridLayer.extend({
         ctx.scale(scale,scale);
         if (CELL_W*scale < 9) {
             ctx.drawImage(field.overview,0,0,field.width,field.height);
+            overviewLabels(ctx,bounds,scale);
             return tile;
         }
         for (const box of field.blockTree.search(bounds)) {
@@ -93,6 +112,7 @@ const FieldTiles = L.GridLayer.extend({
             ctx.font = '15px sans-serif';
             ctx.fillText(p.saved+'/'+p.target+(p.status === 2 ? ' ✓' : ''),p.minX+7,p.minY+45,CELL_W-20);
         }
+        if (CELL_W*scale < 48) overviewLabels(ctx,bounds,scale);
         return tile;
     }
 });

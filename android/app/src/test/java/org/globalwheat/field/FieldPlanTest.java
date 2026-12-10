@@ -31,7 +31,9 @@ public class FieldPlanTest {
                 "plot_id,TARGET_IMAGES,Latitude,Longitude,treatment\nA,3,0,-179.5,wet\nB,,,,dry\n"));
         assertEquals(3,plots.get(0).target());
         assertEquals(new FieldSite(0,-179.5),FieldSite.fromPlot(plots.get(0).metadata()));
-        assertEquals(1,plots.get(1).target());
+        assertEquals(3,plots.get(1).target());
+        assertEquals(3,FieldPlan.parse(new StringReader("plot_id\nA")).get(0).target());
+        assertEquals(1,new FieldPlan.Plot("legacy","{}").target());
         assertNull(FieldSite.fromPlot(plots.get(1).metadata()));
         FieldPlan.Plot changed=FieldPlan.settings(plots.get(0),"2","","");
         assertEquals(2,changed.target());

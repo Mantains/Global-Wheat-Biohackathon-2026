@@ -74,6 +74,7 @@ final class FieldMapAssets extends WebViewClient {
                 for(FieldDesignLayout.Tile tile:block.tiles()) {
                     out.beginObject().name("id").value(tile.id()).name("number").value(tile.number())
                             .name("saved").value(tile.saved()).name("target").value(tile.target());
+                    if(!tile.accession().isEmpty())out.name("accession").value(tile.accession());
                     if(block.positioned())out.name("row").value(tile.position().row()).name("col").value(tile.position().column());
                     out.endObject();
                 }

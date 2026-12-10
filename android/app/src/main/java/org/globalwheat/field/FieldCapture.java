@@ -94,7 +94,7 @@ final class FieldCapture {
         EditText prefix=a.field(form,a.s("Plot ID prefix (optional)","小区编号前缀（可选）"),"",InputType.TYPE_CLASS_TEXT);
         EditText first=a.field(form,a.s("First plot number","起始小区编号"),"001",InputType.TYPE_CLASS_NUMBER);
         EditText number=a.field(form,a.s("Number of plots","小区数量"),"",InputType.TYPE_CLASS_NUMBER);
-        EditText target=a.field(form,a.s("Target photos per plot","每小区目标照片数"),"1",InputType.TYPE_CLASS_NUMBER);
+        EditText target=a.field(form,a.s("Target photos per plot","每小区目标照片数"),FieldPlan.DEFAULT_TARGET,InputType.TYPE_CLASS_NUMBER);
         AlertDialog dialog=formDialog(a.s("Create plots","创建小区"),form,a.s("Preview","预览"));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String idPrefix=value(prefix), start=value(first), count=value(number), images=value(target);
@@ -152,12 +152,12 @@ final class FieldCapture {
     }
     private void pick(long session) {
         new AlertDialog.Builder(a).setTitle(a.s("Import field design","导入田间设计"))
-                .setMessage(a.s("Use one CSV row per plot, in walking order. Include plot_id or plot_number. Use block, row and column for the layout, target_images for the photo quota, and latitude and longitude for location.",
-                        "CSV 每行一个小区，按田间行走顺序排列。请包含 plot_id 或 plot_number 列，用 block、row、column 指定布局，target_images 设置照片目标数，latitude 和 longitude 记录位置。"))
+                .setMessage(a.s("Use one CSV row per plot, in walking order. Include plot_id or plot_number. Use block, row and column for the layout, target_images for the photo quota, and latitude and longitude for location. The sample has 300 accessions in 3 complete blocks, with 3 photos per plot.",
+                        "CSV 每行一个小区，按田间行走顺序排列。请包含 plot_id 或 plot_number 列，用 block、row、column 指定布局，target_images 设置照片目标数，latitude 和 longitude 记录位置。示例含 300 份材料、3 个完全区组，每小区采集 3 张照片。"))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(a.s("Save sample CSV","保存示例 CSV"),(d,w)->{
                     Intent dest=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("text/csv").putExtra(Intent.EXTRA_TITLE,"wheat-field-design.csv");
+                            .setType("text/csv").putExtra(Intent.EXTRA_TITLE,"wheat-rcbd-300-accessions.csv");
                     try { a.startActivityForResult(dest,SAVE_TEMPLATE); }
                     catch(android.content.ActivityNotFoundException e) { a.toast(a.s("No document picker available.","没有可用的文件选择器。")); }
                 })

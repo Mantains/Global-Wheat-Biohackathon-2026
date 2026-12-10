@@ -36,6 +36,7 @@ function selectPlot(p,focus) {
         : t('Sampling order ','采集顺序 ')+p.order;
     const id = p.id === p.number ? '' : ' ('+p.id+')';
     el('selection').textContent = [blockName(p.block),t('Plot ','小区 ')+p.number+id,position,
+        p.accession ? t('Accession ','材料 ')+p.accession : '',
         p.saved+'/'+p.target+t(' photos',' 张照片'),p === currentPlot ? el('current').textContent : ''].filter(Boolean).join(' · ');
 }
 
