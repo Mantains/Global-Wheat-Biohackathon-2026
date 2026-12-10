@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.location.Location;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -30,6 +31,10 @@ final class PhotoIntake {
     private boolean committing;
     private SourceCrop confirmed;
     private boolean advance;
+    private String note="";
+    private FieldSite imageSite;
+    private long cameraReturnedAt;
+    private Location cameraFix;
     int unsaved;
 
     PhotoIntake(MainActivity activity) { a=activity; }
@@ -45,6 +50,12 @@ final class PhotoIntake {
         state.putInt("captureQuality", processing.quality());
         state.putStringArrayList("pendingIntake",new ArrayList<>(pending));
         state.putString("intakeToken",token);
+        state.putString("intakeNote",note);
+        state.putLong("cameraReturnedAt",cameraReturnedAt);
+        state.putParcelable("cameraFix",cameraFix);
+        if(imageSite!=null) {
+            state.putDouble("fieldLat",imageSite.latitude()); state.putDouble("fieldLon",imageSite.longitude());
+        }
         state.putBoolean("intakeCommitting",committing);
         state.putBoolean("plotAdvance",advance);
         if(confirmed != null) state.putString("confirmedCrop",confirmed.pack());
@@ -63,7 +74,9 @@ final class PhotoIntake {
         processing = new ImageSettings(state.getInt("captureEdge", options.full ? 3072 : 1008),
                 state.getInt("captureQuality", 93));
         if(state.getStringArrayList("pendingIntake") != null) pending=state.getStringArrayList("pendingIntake");
-        token=state.getString("intakeToken");
+        token=state.getString("intakeToken"); note=state.getString("intakeNote","");
+        cameraReturnedAt=state.getLong("cameraReturnedAt"); cameraFix=state.getParcelable("cameraFix");
+        if(state.containsKey("fieldLat")) imageSite=new FieldSite(state.getDouble("fieldLat"),state.getDouble("fieldLon"));
         ticket=new FieldRoute.Ticket(state.getString("routeRev",""),state.getInt("routeIndex"),state.getInt("routeTotal"),
                 state.getString("routePlot",""),state.getString("routeMeta",""));
         committing=state.getBoolean("intakeCommitting");
@@ -107,7 +120,16 @@ final class PhotoIntake {
         a.configure(request.model, null);
         return false;
     }
+    private boolean prepareStudy(Runnable resume) {
+        if (a.prefs.getBoolean("studySetup."+a.project,false) || a.db.projectCodeLocked(a.project)
+                || !"First project".equals(a.db.projects().get(a.project))
+                || a.db.sessions(a.project).size()!=1) return true;
+        StudyDialog.open(a,true,a.project,a.title(),resume);
+        return false;
+    }
+
     void camera() {
+        if (!prepareStudy(this::camera)) return;
         if (!promptReady()) return;
         if(!canSave(CAMERA_PERMISSION))return;
         try {
@@ -117,6 +139,7 @@ final class PhotoIntake {
             intent.putExtra(MediaStore.EXTRA_OUTPUT,uri);
             intent.setClipData(ClipData.newRawUri("capture",uri));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            cameraFix=a.captureFix(System.currentTimeMillis());
             launch(intent,CAMERA);
         } catch(IOException | RuntimeException e) {
             if(cameraFile!=null)cameraFile.delete();
@@ -126,6 +149,7 @@ final class PhotoIntake {
         }
     }
     void gallery() {
+        if (!prepareStudy(this::gallery)) return;
         if (!promptReady()) return;
         try {
             launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -141,7 +165,12 @@ final class PhotoIntake {
             if(result==Activity.RESULT_CANCELED && pending.size()>1) pending.subList(1,pending.size()).clear();
             confirmed = result == Activity.RESULT_OK && data != null ? SourceCrop.unpack(data.getStringExtra("crop")) : null;
             advance = data != null && data.getBooleanExtra("advance",true);
-            if (confirmed != null) processing = new ImageSettings(data.getIntExtra("edge",1008),data.getIntExtra("quality",93));
+            if (confirmed != null) {
+                processing = new ImageSettings(data.getIntExtra("edge",1008),data.getIntExtra("quality",93));
+                note = data.getStringExtra("note");
+                imageSite = data.hasExtra("fieldLat") ? new FieldSite(data.getDoubleExtra("fieldLat",0),
+                        data.getDoubleExtra("fieldLon",0)) : null;
+            }
             committing = true;
             commit();
             return;
@@ -156,7 +185,12 @@ final class PhotoIntake {
                 if(cameraFile != null && cameraFile.length()==0)cameraFile.delete();
                 clear(); a.toast(s("The camera returned no readable image.","相机没有返回可读取的图片。")); return;
             }
-            try { cameraFile=OriginalAlbum.confirm(cameraFile); }
+            token=java.util.UUID.randomUUID().toString();
+            cameraReturnedAt=System.currentTimeMillis();
+            Location recentFix=a.captureFix(cameraReturnedAt);
+            if(recentFix!=null) cameraFix=recentFix;
+            if(!a.prefs.getBoolean(FieldLocation.ENABLED,false) || !a.hasLocationPermission()) cameraFix=null;
+            try { cameraFile=OriginalAlbum.confirm(cameraFile,a.db.imageStem(project,session,ticket.plot(),token)); }
             catch(IOException e) { a.toast(s("Cannot prepare the original. Check storage.","无法准备原图，请检查存储空间。")); clear(); return; }
             pending.add(FileProvider.getUriForFile(a,a.getPackageName()+".photos",cameraFile).toString());
         } else if (data != null) {
@@ -173,11 +207,15 @@ final class PhotoIntake {
             clear(); a.toast(s("All plots completed. Import remaining photos into another plot or session.",
                     "全部小区已采完。请为余下照片选择小区或其他批次。")); return;
         }
-        token=java.util.UUID.randomUUID().toString();
+        if(token==null) token=java.util.UUID.randomUUID().toString();
+        FieldSite inherited=FieldSite.fromPlot(ticket.metadata());
+        if(inherited==null) inherited=a.db.sessionSite(session);
+        if(inherited==null) inherited=a.db.projectSite(project);
         Intent preview=new Intent(a,PreflightActivity.class).setData(Uri.parse(pending.get(0)))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 .putExtra("zh",a.chinese).putExtra("plot",FieldPlan.number(ticket.plot(),ticket.metadata())).putExtra("edge",processing.longEdge())
                 .putExtra("quality",processing.quality());
+        if(inherited!=null) preview.putExtra("inheritedSite",inherited.latitude()+", "+inherited.longitude());
         a.startActivityForResult(preview,PREFLIGHT);
     }
 
@@ -191,7 +229,8 @@ final class PhotoIntake {
             try {
                 if (confirmed!=null && !a.db.hasIntake(token)) {
                     OriginalLink link=OriginalLink.retain(a,original==null ? uri : Uri.fromFile(original),original==null);
-                    a.db.add(project,session,uri,options,processing,link,confirmed,ticket,advance,token);
+                    CaptureMetadata metadata = PhotoMetadataReader.read(a,uri,original!=null,cameraReturnedAt,cameraFix);
+                    a.db.add(project,session,uri,options,processing,link,confirmed,ticket,advance,token,note,metadata,imageSite);
                     Upload.schedule(a);
                 }
             } catch (IOException | RuntimeException e) {
@@ -205,7 +244,7 @@ final class PhotoIntake {
             String message=error;
             a.runOnUiThread(() -> {
                 if(a.isDestroyed())return;
-                pending.remove(0); cameraFile=null; committing=false; confirmed=null;
+                pending.remove(0); cameraFile=null; committing=false; confirmed=null; token=null; note=""; imageSite=null;
                 if(message!=null){ clear(); a.toast(message); }
                 else {
                     if(options!=null && !pending.isEmpty())ticket=a.field.current(session);
@@ -217,6 +256,7 @@ final class PhotoIntake {
     }
     private void clear() {
         options=null; cameraFile=null; pending.clear(); committing=false; confirmed=null; token=null;
+        note=""; imageSite=null; cameraReturnedAt=0; cameraFix=null;
     }
     private Uri publish(File file) {
         try { return OriginalAlbum.publish(a,file); }

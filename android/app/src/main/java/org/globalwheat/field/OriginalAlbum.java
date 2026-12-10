@@ -13,10 +13,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-import java.util.UUID;
 
 /** The gallery owns the unmodified camera bytes. Store owns only normalized analysis copies. */
 final class OriginalAlbum {
@@ -30,10 +26,8 @@ final class OriginalAlbum {
     }
 
     // Only confirmed photos are eligible for retry. A camera may write an image even on cancellation.
-    static File confirm(File source) throws IOException {
-        String date=new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(new Date());
-        String name=PREFIX+date+"_"+UUID.randomUUID().toString().substring(0,8)+".jpg";
-        File accepted=new File(source.getParentFile(),name);
+    static File confirm(File source,String stem) throws IOException {
+        File accepted=new File(source.getParentFile(),stem+".jpg");
         return Files.move(source.toPath(),accepted.toPath()).toFile();
     }
 

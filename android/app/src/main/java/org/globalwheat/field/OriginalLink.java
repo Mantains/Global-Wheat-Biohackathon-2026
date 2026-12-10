@@ -7,7 +7,7 @@ import java.io.*;
 import java.security.*;
 import java.util.Base64;
 
-/** Private provenance only. A document URI can point to edited content later. */
+/** The source URI stays private. The hash detects changed source bytes and supports export verification. */
 record OriginalLink(String location, String digest) {
     static final OriginalLink NONE = new OriginalLink("", "");
 

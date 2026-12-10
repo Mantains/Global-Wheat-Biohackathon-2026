@@ -45,3 +45,9 @@ A downgrade to an app that expects schema 3 cannot open schema 4. Recover with a
 Check the authenticated directory and the provider documentation first. Do not copy deployment details, credentials or user photos into the repository. Add a reviewed ID, two display descriptions, an output kind and validated controls to ModelCatalog. The HTTPS destination stays fixed in Gateway. Never accept a caller-supplied host or forward the team token to another domain.
 
 Add request serialization and synthetic response tests to ModelCatalogTest. For a new output type, define its local view, unit of measurement, upload checks and export fields. Only instance results enter object-count distributions. Confirm that hiding the model still allows old records to load. Update the field guide and use the review checklist before enabling a model by default.
+
+### Field traceability in schema 6
+
+Each capture owns one immutable acquisition snapshot. Repeated analyses keep the capture reference. Moving a record changes its current filing location and preserves its acquisition context. Schema 6 assigns external IDs to existing projects, sessions and captures; historical acquisition details that cannot be reconstructed stay unknown. A downgraded binary cannot open schema 6. Retain the database and use a forward build signed with the same key for recovery.
+
+Plot progress counts successful acquisitions within the SQLite transaction that saves the record. Normalized analysis images and camera originals link by capture ID. GPS measurements, time sources and manually assigned field coordinates are stored separately. See [field traceability](field-traceability.md).

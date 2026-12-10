@@ -22,6 +22,8 @@ public class LibraryChecks extends Instrumentation {
         try {
             verify(getTargetContext());
             report.putString("library","passed");
+            TraceChecks.verify(getTargetContext());
+            report.putString("trace","passed");
             FieldSamplingChecks.verify(getTargetContext());
             report.putString("fieldSampling","passed");
             if(testGallery) {
@@ -61,6 +63,21 @@ public class LibraryChecks extends Instrumentation {
                     "SELECT COALESCE(capture_id,id),session,analyzed,heads,note FROM photos WHERE id=4", null)) {
                 check(row.moveToFirst() && row.getLong(0) == 4 && row.getLong(1) == 3);
                 check(row.getLong(2) == 200 && row.getInt(3) == 7 && row.getString(4).equals("plot"));
+            }
+            old.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL)");
+            old.execSQL("INSERT INTO projects VALUES(2,'Trial')");
+            old.execSQL("INSERT INTO photos(id,project,stamp,file,w,h,session,capture_id) VALUES(9,2,500,'repeat.jpg',800,600,3,4)");
+            helper.onUpgrade(old,5,6);
+            try (android.database.Cursor row = old.rawQuery("SELECT context FROM capture_traces WHERE capture=4",null)) {
+                check(row.moveToFirst());
+                CaptureTrace migrated=CaptureTrace.read(row.getString(0));
+                check(migrated.imageId().length()==36 && !migrated.projectId().isEmpty() && !migrated.sessionId().isEmpty());
+                check(migrated.site()==null && migrated.metadata().capturedAt()==0 && migrated.metadata().latitude()==null);
+                check(migrated.origin().equals("legacy_at_upgrade") && !row.moveToNext());
+                old.delete("photos","id=4",null);
+                check(android.database.DatabaseUtils.queryNumEntries(old,"capture_traces")==1);
+                old.delete("photos","id=9",null);
+                check(android.database.DatabaseUtils.queryNumEntries(old,"capture_traces")==0);
             }
         }
     }

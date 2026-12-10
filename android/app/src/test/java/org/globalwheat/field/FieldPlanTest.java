@@ -16,4 +16,29 @@ public class FieldPlanTest {
         for(String csv:new String[]{"id\na","plot_id\n","plot_id\nA\nA","plot_id,block\n,1","plot_id,plot_id\na,b","plot_id,block\na,b,c"})
             assertThrows(IllegalArgumentException.class,()->FieldPlan.parse(new StringReader(csv)));
     }
+
+    @Test public void targetsAndSitesAreOptionalAndUseCanonicalMetadataKeys() throws Exception {
+        List<FieldPlan.Plot> plots=FieldPlan.parse(new StringReader(
+                "plot_id,TARGET_IMAGES,Latitude,Longitude,treatment\nA,3,0,-179.5,wet\nB,,,,dry\n"));
+        assertEquals(3,plots.get(0).target());
+        assertEquals(new FieldSite(0,-179.5),FieldSite.fromPlot(plots.get(0).metadata()));
+        assertEquals(1,plots.get(1).target());
+        assertNull(FieldSite.fromPlot(plots.get(1).metadata()));
+        FieldPlan.Plot changed=FieldPlan.settings(plots.get(0),"2","","");
+        assertEquals(2,changed.target());
+        assertNull(FieldSite.fromPlot(changed.metadata()));
+        assertEquals("wet",new org.json.JSONObject(changed.metadata()).getString("treatment"));
+        for (String invalid:new String[]{"0,,","2.5,,","1,,10","2,NaN,0","2,0,181"}) {
+            assertThrows(IllegalArgumentException.class,()->FieldPlan.parse(new StringReader(
+                    "plot_id,target_images,latitude,longitude\nA,"+invalid)));
+        }
+    }
+
+    @Test public void manualSequencePreservesPrefixPaddingAndTarget() {
+        List<FieldPlan.Plot> plots=FieldPlan.sequential("R-","098","3","4");
+        assertEquals("R-098",plots.get(0).id());
+        assertEquals("R-100",plots.get(2).id());
+        assertEquals(4,plots.get(2).target());
+        assertThrows(IllegalArgumentException.class,()->FieldPlan.sequential("","01","0","3"));
+    }
 }

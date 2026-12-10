@@ -2,6 +2,14 @@
 
 WheatField captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. See [Models and parameters](#models-and-parameters) for current upload controls.
 
+## Start a traceable collection
+
+Enter an existing experiment ID when creating the project or accept the suggestion derived from its name. Set the first session ID in the same form. Each new session accepts its own collection ID. Use Project details or Session details to enter a WGS84 reference point. A session inherits its project location until it has its own point. IDs already associated with a photo are permanent.
+
+During crop review, write a **Photo note** such as “yellow lower leaves”. **Field coordinates (optional)** overrides the assigned field position for this image. The most specific available point is used, from image, plot, session or project. **Settings → Record phone location for camera photos** enables optional foreground device positioning. Imported images use available source metadata. Missing capture times and GPS values stay empty. **Capture details** on a saved record shows the recorded identifiers, time and location sources.
+
+A new camera original in the WheatField album includes experiment, session, plot and image ID in its filename. Images acquired without a plot use `unassigned`. Repeat analyses append the record ID to the exported JPEG filename. In the ZIP, **records.csv** links each image path with its acquisition and analysis metadata. **field_design.csv** includes the project, sessions, planned plots, targets, recorded counts and coordinates even before a plot has any images. The ZIP JPEG embeds the available capture time and camera GPS in EXIF. The assigned field position is recorded in the CSV. UTC columns use ISO 8601; `source_local_time` preserves an original EXIF wall-clock time even when its offset is unknown. The CSV includes SHA-256 hashes for the available original, the normalized analysis input and the exported JPEG. See [field traceability and community practices](field-traceability.md).
+
 ## Field workflow
 
 1. Choose the project and session at the top of Capture. Use **Library → Project actions** to rename, export or delete a project. Add plot and cultivar notes by opening a record.
@@ -13,9 +21,13 @@ WheatField captures field photographs, queues offline work and sends normalized 
 
 ## Sampling by plot
 
-On Capture, choose **Import field design → Choose CSV**. Use **Save sample CSV** for a six-plot example. The UTF-8 CSV needs a unique `plot_id` or `plot_number` for every row. If both are present the ID identifies the plot and the number labels it in the field. The file order determines the walk. Include block, replicate, treatment and variety as additional columns. Confirm the preview to use the layout in the current session. Tap the active plot to choose a different position or replace the design.
+On Capture, **Create plots** sets up a walk without a CSV. Enter an optional plot ID prefix, starting number, plot count and target photos per plot. For example, prefix `B-`, starting number `009` and count `3` produce `B-009`, `B-010` and `B-011`. Preview the IDs and targets before saving. To sample without a planned walk, use Camera or Gallery directly.
 
-After the camera or gallery returns, **Prepare photo** shows the oriented original size. Adjust the rectangular handles or enter pixel coordinates, select the analysis resolution, then tap **Save photo**. **Full image** resets the region. **Skip** keeps the current plot for the next image. Android Back ends the remaining import. Clear **Move to next plot after saving** to take several views of the same plot. A finished walk can be revisited through **Choose plot**.
+For an existing design, choose **Import field design → Choose CSV**. **Save sample CSV** provides a six-plot example. The UTF-8 CSV needs a unique `plot_id` or `plot_number` for each row in walking order. If both are present the ID identifies the plot and the number labels it in the field. Optional `target_images` sets a positive whole-number target for each row and defaults to one. Optional `latitude` and `longitude` specify the plot location together in WGS84 decimal degrees. Leave both blank to inherit the session or project location. Include block, replicate, treatment and variety as additional columns.
+
+The active plot shows saved photos against its target. Tap it for **Edit current plot** to adjust the target and its location, or **Choose plot** to revisit another plot. Replacing the design preserves sampling counts for plot IDs shared by both walks. A new session starts a new walk.
+
+After the camera or gallery returns, **Prepare photo** shows the oriented original size. Adjust the rectangular handles or enter pixel coordinates, select the analysis resolution, then tap **Save photo**. **Full image** resets the region. Once the target is reached, saving advances to the next unfinished plot. The walk wraps to earlier unfinished plots if needed. Clear automatic advance to take additional views in the same plot. **Skip** keeps the current plot for the next image. Android Back ends the remaining import. Only a successful capture or gallery import adds to the sampling count. Retrying, reanalyzing, moving or deleting a record leaves that acquisition history intact.
 
 For multi-spike photos, choose **Count spikelets per spike** on Capture or on a completed record. Open **Review → Spikelets per spike**, select the photo, then tap a spike to inspect its spikelets. The ZIP includes `spikes.csv`, `spikelet_instances.csv` and the raw parent and child responses under `spike-runs/`. Join on record and spike ID. Each spikelet box has crop-local and analysis-photo coordinates. The source rectangle and dimensions in records.csv relate the analysis JPEG to the original. See the [product design and analysis contract](field-sampling.md).
 
@@ -134,6 +146,6 @@ Example coordinates use the saved JPEG, with origin at the top left. Use one JSO
 
 ## Export and privacy
 
-**Library → Project actions → Export project** includes project records in records.csv, instance coordinates and scores in objects.csv, and photos/{id}.jpg with the matching raw result JSON when available. The target and parameters_json columns identify each analysis. Version 1.1 uses instances in place of the earlier heads column. Boxes use [x,y,width,height]. COCO RLE size is [height,width] and runs traverse columns.
+**Library → Project actions → Export project** includes project records in records.csv, instance coordinates and scores in objects.csv, and a named JPEG for each analysis. Use the exact paths in the image_path and raw_result_path columns to find the image and saved prediction in the ZIP. The target and parameters_json columns identify each analysis. Version 1.1 uses instances in place of the earlier heads column. Boxes use [x,y,width,height]. COCO RLE size is [height,width] and runs traverse columns.
 
 Gallery originals can contain location metadata and may sync through your gallery backup settings. They survive app record deletion and are separate from ZIP exports, which contain the analysis copies. Only upload photographs approved for sharing. Export before uninstalling or clearing app data. Neither the APK nor the exports contain the team key.

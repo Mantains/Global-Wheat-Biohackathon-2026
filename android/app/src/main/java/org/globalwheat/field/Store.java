@@ -16,7 +16,7 @@ final class Store extends SQLiteOpenHelper {
         return instance;
     }
     Store(Context c,String databaseName) {
-        super(c,databaseName,null,5);
+        super(c,databaseName,null,6);
         processor = new ImageProcessor(c);
         app = (android.app.Application)c;
     }
@@ -30,12 +30,38 @@ final class Store extends SQLiteOpenHelper {
         addSessions(db);
         addImageMetadata(db);
         addCaptureIdentity(db);
+        TraceMigration.apply(db);
     }
     public void onUpgrade(SQLiteDatabase db,int before,int after) {
         if(before<2) db.execSQL("ALTER TABLE photos ADD COLUMN params TEXT NOT NULL DEFAULT '{}'");
         if(before<3)addSessions(db);
         if(before<4)addImageMetadata(db);
         if(before<5 && after>=5)addCaptureIdentity(db);
+        if(before<6 && after>=6)TraceMigration.apply(db);
+    }
+    private record Scope(String code, FieldSite site, boolean locked) {}
+
+    private Scope scope(String table, long id) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT field_code,latitude,longitude,code_locked FROM " + table +
+                " WHERE id=?",args(id))) {
+            if (!c.moveToFirst()) throw new IllegalArgumentException("Unknown field context");
+            return new Scope(c.getString(0),c.isNull(1) ? null : new FieldSite(c.getDouble(1),c.getDouble(2)),c.getInt(3)!=0);
+        }
+    }
+
+    String projectCode(long id) { return scope("projects",id).code(); }
+    String sessionCode(long id) { return scope("sessions",id).code(); }
+    boolean projectCodeLocked(long id) { return scope("projects",id).locked(); }
+    boolean sessionCodeLocked(long id) { return scope("sessions",id).locked(); }
+    FieldSite projectSite(long id) { return scope("projects",id).site(); }
+    FieldSite sessionSite(long id) { return scope("sessions",id).site(); }
+    String imageStem(long project,long session,String plot,String imageId) {
+        return TraceIds.imageStem(projectCode(project),sessionCode(session),plot,imageId);
+    }
+
+    private static void putSite(ContentValues values, FieldSite site) {
+        values.put("latitude",site == null ? null : site.latitude());
+        values.put("longitude",site == null ? null : site.longitude());
     }
     private static void addCaptureIdentity(SQLiteDatabase db) {
         // NULL identifies an original capture. A rerun points at its first record, even if later deleted.
@@ -72,8 +98,18 @@ final class Store extends SQLiteOpenHelper {
         return map;
     }
     synchronized long session(long project,long id,String name) {
+        return session(project,id,name,id == 0 ? null : sessionCode(id),id == 0 ? null : sessionSite(id));
+    }
+
+    synchronized long session(long project,long id,String name,String sessionId) {
+        return session(project,id,name,sessionId,id == 0 ? null : sessionSite(id));
+    }
+
+    synchronized long session(long project,long id,String name,String sessionId,FieldSite site) {
         ContentValues values=new ContentValues();
         values.put("name",name);values.put("project",project);
+        values.put("field_code",TraceIds.code(sessionId,name));
+        putSite(values,site);
         if(id==0)return getWritableDatabase().insertOrThrow("sessions",null,values);
         getWritableDatabase().update("sessions",values,"id=? AND project=?",new String[]{""+id,""+project});
         return id;
@@ -83,10 +119,14 @@ final class Store extends SQLiteOpenHelper {
                 new String[]{""+id,""+project,""+id,""+project})==1;
     }
     synchronized long moveToNewProject(List<Photo> items,String name) {
+        return moveToNewProject(items,name,null);
+    }
+
+    synchronized long moveToNewProject(List<Photo> items,String name,String experimentId) {
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
         try {
-            long id=project(0,name);
+            long id=project(0,name,experimentId);
             if(!move(items,id,sessions(id).keySet().iterator().next()))return 0;
             db.setTransactionSuccessful();
             return id;
@@ -106,12 +146,15 @@ final class Store extends SQLiteOpenHelper {
     }
     record Photo(long id, long project, long stamp, File file, int w, int h, String state,
                  String error, String note, int heads, String model, String params,long session,String sessionName,long analyzed,
-                 OriginalLink original, ImageSettings processing, long captureId, SourceCrop crop, String plot, String plotMetadata) {
+                 OriginalLink original, ImageSettings processing, long captureId, SourceCrop crop, String plot, String plotMetadata,
+                 CaptureTrace trace, String currentProjectId, String currentSessionId) {
         Photo(long id, long project, long stamp, File file, int w, int h, String state,
               String error, String note, int heads, String model, String params, long session,
               String sessionName, long analyzed, OriginalLink original, ImageSettings processing) {
             this(id, project, stamp, file, w, h, state, error, note, heads, model, params, session,
-                    sessionName, analyzed, original, processing, id, null, "", "");
+                    sessionName, analyzed, original, processing, id, null, "", "",
+                    CaptureTrace.legacy("legacy-"+id,"project-"+project,"session-"+session,"",""),
+                    "project-"+project,"session-"+session);
         }
         String plotNumber(){return FieldPlan.number(plot,plotMetadata);}
         String kind(){return options().perSpike?"per-spike":options().gwhs()?"gwhs-profile":full()?"profile":"target:"+options().group();}
@@ -130,20 +173,40 @@ final class Store extends SQLiteOpenHelper {
         return items;
     }
     synchronized long project(long id, String name) {
-        ContentValues v = new ContentValues();
-        v.put("name", name);
-        if(id == 0) {
-            SQLiteDatabase db=getWritableDatabase();
-            db.beginTransaction();
-            try {
-                long created=db.insertOrThrow("projects",null,v);
-                session(created,0,"Session 1");
-                db.setTransactionSuccessful();
-                return created;
-            }finally{db.endTransaction();}
-        }
-        getWritableDatabase().update("projects",v,"id=?",args(id));
-        return id;
+        return project(id,name,id == 0 ? null : projectCode(id),id == 0 ? null : projectSite(id));
+    }
+
+    synchronized long project(long id,String name,String experimentId) {
+        return project(id,name,experimentId,id == 0 ? null : projectSite(id));
+    }
+
+    synchronized long project(long id,String name,String experimentId,FieldSite site) {
+        return project(id,name,experimentId,site,null);
+    }
+
+    synchronized long project(long id,String name,String experimentId,FieldSite site,String firstSessionCode) {
+        ContentValues values = new ContentValues();
+        values.put("name",name);
+        values.put("field_code",TraceIds.code(experimentId,name));
+        putSite(values,site);
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (id == 0) {
+                id=db.insertOrThrow("projects",null,values);
+                session(id,0,"Session 1",firstSessionCode);
+            } else {
+                if (db.update("projects",values,"id=?",args(id)) != 1) throw new IllegalArgumentException("Unknown project");
+                if (firstSessionCode != null) {
+                    try (Cursor first=db.rawQuery("SELECT id,name FROM sessions WHERE project=? ORDER BY id LIMIT 1",args(id))) {
+                        if (!first.moveToFirst()) throw new IllegalArgumentException("Missing first session");
+                        session(id,first.getLong(0),first.getString(1),firstSessionCode);
+                    }
+                }
+            }
+            db.setTransactionSuccessful();
+            return id;
+        } finally { db.endTransaction(); }
     }
     // Refuse to delete a different set of photos than the one the user confirmed.
     synchronized long deleteProject(long id,List<Photo> confirmed,Map<Long,String> batches) {
@@ -176,7 +239,10 @@ final class Store extends SQLiteOpenHelper {
         List<Photo> list = new ArrayList<>();
         String sql = "SELECT id,project,stamp,file,w,h,state,error,note,heads,model,params,session,analyzed," +
                 "original_uri,original_hash,long_edge,jpeg_quality,COALESCE(capture_id,id) AS source_photo,source_crop,plot_number,plot_metadata," +
-                "(SELECT name FROM sessions WHERE id=photos.session) AS session_name " +
+                "(SELECT name FROM sessions WHERE id=photos.session) AS session_name," +
+                "(SELECT field_code FROM sessions WHERE id=photos.session) AS session_code," +
+                "(SELECT field_code FROM projects WHERE id=photos.project) AS project_code," +
+                "(SELECT context FROM capture_traces WHERE capture=COALESCE(photos.capture_id,photos.id)) AS trace " +
                 "FROM photos WHERE " + where;
         try (Cursor c = getReadableDatabase().rawQuery(sql,args(id))) {
             int edge = c.getColumnIndexOrThrow("long_edge");
@@ -186,17 +252,46 @@ final class Store extends SQLiteOpenHelper {
             int sessionName = c.getColumnIndexOrThrow("session_name");
             while (c.moveToNext()) {
                 ImageSettings settings = c.isNull(edge) ? null : new ImageSettings(c.getInt(edge), c.getInt(quality));
+                long capture = c.getLong(c.getColumnIndexOrThrow("source_photo"));
+                String plot = c.getString(c.getColumnIndexOrThrow("plot_number"));
+                String fields = c.getString(c.getColumnIndexOrThrow("plot_metadata"));
+                String projectId = c.getString(c.getColumnIndexOrThrow("project_code"));
+                String sessionId = c.getString(c.getColumnIndexOrThrow("session_code"));
+                String trace = c.getString(c.getColumnIndexOrThrow("trace"));
                 list.add(new Photo(c.getLong(0), c.getLong(1), c.getLong(2),
                         new File(app.getFilesDir(),c.getString(3)),c.getInt(4),c.getInt(5),c.getString(6),
                         c.getString(7),c.getString(8),c.getInt(9),c.getString(10),c.getString(11),
                         c.getLong(12),c.getString(sessionName),c.getLong(13),
                         new OriginalLink(c.getString(uri),c.getString(hash)),settings,c.getLong(c.getColumnIndexOrThrow("source_photo")),
                         SourceCrop.unpack(c.getString(c.getColumnIndexOrThrow("source_crop"))),
-                        c.getString(c.getColumnIndexOrThrow("plot_number")),c.getString(c.getColumnIndexOrThrow("plot_metadata"))));
+                        plot,fields,trace == null ? CaptureTrace.legacy("legacy-"+capture,projectId,sessionId,plot,fields)
+                                : CaptureTrace.read(trace),projectId,sessionId));
             }
         }
         return list;
     }
+    record ProjectExport(String name, List<Photo> photos, String fieldDesign) {}
+
+    ProjectExport exportSnapshot(long project) {
+        SQLiteDatabase db=getReadableDatabase();
+        db.beginTransactionNonExclusive();
+        try {
+            String name=DatabaseUtils.stringForQuery(db,"SELECT name FROM projects WHERE id=?",args(project));
+            ProjectExport snapshot=new ProjectExport(name,photos(project),exportDesign(project));
+            db.setTransactionSuccessful();
+            return snapshot;
+        } finally { db.endTransaction(); }
+    }
+
+    String exportDesign(long project) {
+        String sql = "SELECT pr.field_code,pr.name,pr.latitude,pr.longitude,s.field_code,s.name,s.latitude,s.longitude," +
+                "p.pos,p.plot,p.metadata,p.captured FROM projects pr JOIN sessions s ON s.project=pr.id " +
+                "LEFT JOIN field_plots p ON p.session=s.id WHERE pr.id=? ORDER BY s.id,p.pos";
+        try (Cursor rows = getReadableDatabase().rawQuery(sql,args(project))) {
+            return Export.fieldDesign(rows);
+        }
+    }
+
     void state(long id, String status, String error, int heads) {
         getWritableDatabase().execSQL("UPDATE photos SET state=?,error=?,heads=?,analyzed=? WHERE id=?",
                 new Object[]{status,error,heads,"done".equals(status)?System.currentTimeMillis():null,id});
@@ -322,6 +417,18 @@ final class Store extends SQLiteOpenHelper {
 
     void add(long project, long session, Uri uri, Parameters options, ImageSettings settings, OriginalLink link,
              SourceCrop crop, FieldRoute.Ticket ticket, boolean advance, String token) throws IOException {
+        add(project,session,uri,options,settings,link,crop,ticket,advance,token,"",CaptureMetadata.unknown(),null);
+    }
+
+    void add(long project,long session,Uri uri,Parameters options,ImageSettings settings,OriginalLink link,
+             SourceCrop crop,FieldRoute.Ticket ticket,boolean advance,String token,String note,
+             CaptureMetadata metadata) throws IOException {
+        add(project,session,uri,options,settings,link,crop,ticket,advance,token,note,metadata,null);
+    }
+
+    void add(long project,long session,Uri uri,Parameters options,ImageSettings settings,OriginalLink link,
+             SourceCrop crop,FieldRoute.Ticket ticket,boolean advance,String token,String note,
+             CaptureMetadata metadata,FieldSite imageSite) throws IOException {
         ImageProcessor.Copy copy = null;
         try {
             if (token != null && hasIntake(token)) return;
@@ -330,8 +437,17 @@ final class Store extends SQLiteOpenHelper {
                 SQLiteDatabase db = getWritableDatabase();
                 db.beginTransaction();
                 try {
+                    if (token != null && hasIntake(token)) {
+                        copy.file().delete();
+                        return;
+                    }
                     FieldRoute.advance(db, session, ticket, advance);
-                    insert(project, session, copy, link, options, "", 0, crop, ticket.plot(), ticket.metadata(), token);
+                    long capture = insert(project,session,copy,link,options,note,0,crop,ticket.plot(),ticket.metadata(),token);
+                    Scope projectScope = scope("projects",project), sessionScope = scope("sessions",session);
+                    CaptureTrace trace = new CaptureTrace(token == null ? UUID.randomUUID().toString() : token,
+                            projectScope.code(),sessionScope.code(),ticket.plot(),projectScope.site(),sessionScope.site(),
+                            FieldSite.fromPlot(ticket.metadata()),imageSite,metadata,"at_capture",note);
+                    db.execSQL("INSERT INTO capture_traces VALUES(?,?)",new Object[]{capture,trace.pack()});
                     db.setTransactionSuccessful();
                 } finally { db.endTransaction(); }
             }
@@ -354,11 +470,9 @@ final class Store extends SQLiteOpenHelper {
                 ? processor.duplicate(source) : processor.rebuild(source, settings);
         try {
             Parameters mapped = ImageGeometry.remap(options, source.w(), source.h(), copy.width(), copy.height());
-            String note = (options.full ? "Profile of #" : "Repeat of #") + source.id()
-                    + (source.note().isEmpty() ? "" : "  " + source.note());
             synchronized (this) {
                 if (!source.equals(find(source.id()))) throw new IOException("Record changed");
-                return insert(source.project(), source.session(), copy, source.original(), mapped, note, source.captureId(), source.crop(), source.plot(), source.plotMetadata(), null);
+                return insert(source.project(), source.session(), copy, source.original(), mapped, source.note(), source.captureId(), source.crop(), source.plot(), source.plotMetadata(), null);
             }
         } catch (IOException | RuntimeException e) {
             copy.file().delete();

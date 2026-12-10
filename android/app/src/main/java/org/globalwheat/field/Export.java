@@ -1,5 +1,6 @@
 package org.globalwheat.field;
 
+import android.database.Cursor;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,7 +16,16 @@ final class Export {
         return "\"" + text.replace("\"","\"\"") + "\"";
     }
     static void write(OutputStream stream, String project, List<Store.Photo> photos) throws Exception {
-        StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc,processing_mode,max_long_edge,jpeg_quality,estimated_count,capture_id,plot_id,plot_number,plot_metadata_json,source_width,source_height,crop_left,crop_top,crop_right,crop_bottom\r\n");
+        write(stream,project,photos,null);
+    }
+
+    static void write(OutputStream stream, String project, List<Store.Photo> photos, String fieldDesign) throws Exception {
+        write(stream,project,photos,fieldDesign,null);
+    }
+
+    static void write(OutputStream stream, String project, List<Store.Photo> photos, String fieldDesign,File cacheDirectory) throws Exception {
+        StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc,processing_mode,max_long_edge,jpeg_quality,estimated_count,capture_id,plot_id,plot_number,plot_metadata_json,source_width,source_height,crop_left,crop_top,crop_right,crop_bottom," +
+                "experiment_id,session_code,capture_experiment_id,capture_session_code,plot_uid,image_id,image_path,raw_result_path,context_origin,capture_note,captured_utc,capture_time_source,image_latitude,image_longitude,image_location_source,image_location_accuracy_m,image_location_utc,project_latitude,project_longitude,session_latitude,session_longitude,plot_latitude,plot_longitude,image_site_latitude,image_site_longitude,field_latitude,field_longitude,field_location_level,source_local_time,original_sha256,normalized_sha256,exported_jpeg_sha256\r\n");
         StringBuilder items = new StringBuilder("photo_id,idx,x,y,width,height,score,area_px,category\r\n");
         StringBuilder traits=new StringBuilder(Profile.csvHeader());
         StringBuilder spikes = new StringBuilder("capture_id,record_id,spike_id,detector_idx,x,y,width,height,score,crop_left,crop_top,crop_width,crop_height,state,spikelets\r\n");
@@ -24,28 +34,34 @@ final class Export {
         boolean profiles=false, gwhsProfiles=false;
         StringBuilder gwhs = new StringBuilder("photo_id,structure_idx,structure,structure_score,symptom_idx,symptom,symptom_score,match_status,mask_iou,area_px\r\n");
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(stream))) {
+            if (fieldDesign != null) entry(zip,"field_design.csv",fieldDesign.getBytes(StandardCharsets.UTF_8));
             for (Store.Photo p : photos) {
-                String name = "photos/" + p.id();
+                CaptureTrace trace = p.trace();
+                String image = "photos/" + trace.imageStem() + (p.id() == p.captureId() ? "" : "_run-"+p.id()) + ".jpg";
+                String rawResult = "photos/" + p.id() + ".json";
                 rows.append(csv(project)).append(',').append(p.id()).append(',').append(Instant.ofEpochMilli(p.stamp()))
                     .append(',').append(csv(p.note())).append(',').append(p.model()).append(',').append(p.state())
                     .append(',').append(p.w()).append(',').append(p.h()).append(',').append(p.done() && p.options().spec().instances()?String.valueOf(p.heads()):"")
                     .append(',').append(csv(p.error())).append(',').append(csv(p.options().group())).append(',').append(csv(p.options().json()))
                     .append(',').append(p.session()).append(',').append(csv(p.sessionName())).append(',')
                     .append(p.analyzed()>0?Instant.ofEpochMilli(p.analyzed()).toString():"");
-            ImageSettings settings = p.processing();
-            if (settings == null) rows.append(",legacy,,");
-            else rows.append(settings.fast() ? ",fast," : ",high,")
-                    .append(settings.longEdge()).append(',').append(settings.quality());
-            rows.append(',');
-            if (p.done() && p.options().spec().output() == ModelCatalog.Output.COUNT)
-                rows.append(new JSONObject(Profile.read(p.result())).getDouble("count"));
-            rows.append(',').append(p.captureId()).append(',').append(csv(p.plot())).append(',').append(csv(p.plotNumber())).append(',').append(csv(p.plotMetadata())).append(',');
-            if (p.crop() != null) rows.append(p.crop().pack());
-            else rows.append(",,,,,");
-            rows.append("\r\n");
-                zip.putNextEntry(new ZipEntry(name+".jpg"));
-                Files.copy(p.file().toPath(),zip);
+                ImageSettings settings = p.processing();
+                if (settings == null) rows.append(",legacy,,");
+                else rows.append(settings.fast() ? ",fast," : ",high,")
+                        .append(settings.longEdge()).append(',').append(settings.quality());
+                rows.append(',');
+                if (p.done() && p.options().spec().output() == ModelCatalog.Output.COUNT)
+                    rows.append(new JSONObject(Profile.read(p.result())).getDouble("count"));
+                rows.append(',').append(p.captureId()).append(',').append(csv(p.plot())).append(',').append(csv(p.plotNumber())).append(',').append(csv(p.plotMetadata())).append(',');
+                if (p.crop() != null) rows.append(p.crop().pack());
+                else rows.append(",,,,,");
+                zip.putNextEntry(new ZipEntry(image));
+                ExportJpeg.Hashes hashes=ExportJpeg.write(p.file(),trace.metadata(),cacheDirectory,zip);
                 zip.closeEntry();
+                appendTrace(rows,p,image,p.done() ? rawResult : "");
+                rows.append(',').append(csv(trace.metadata().sourceLocalTime()))
+                        .append(',').append(ExportJpeg.originalDigest(p.original().digest()))
+                        .append(',').append(hashes.normalized()).append(',').append(hashes.exported()).append("\r\n");
                 if(p.options().perSpike) {
                     workflows=true;
                     if(p.result().isFile()) writeSpikes(zip,p,spikes,children);
@@ -88,7 +104,7 @@ final class Export {
                 }
                 if(!p.done()) continue;
                 byte[] raw = Files.readAllBytes(p.result().toPath());
-                entry(zip,name+".json",raw);
+                entry(zip,rawResult,raw);
                 JSONArray objects = new JSONObject(new String(raw,StandardCharsets.UTF_8)).getJSONArray("objects");
                 for(int i=0;i<objects.length();i++) {
                     JSONObject obj = objects.getJSONObject(i);
@@ -110,6 +126,73 @@ final class Export {
             entry(zip,"objects.csv",items.toString().getBytes(StandardCharsets.UTF_8));
         }
     }
+    private static void appendTrace(StringBuilder rows, Store.Photo p, String image, String raw) {
+        CaptureTrace trace=p.trace();
+        CaptureMetadata capture=trace.metadata();
+        rows.append(',').append(csv(p.currentProjectId())).append(',').append(csv(p.currentSessionId()))
+                .append(',').append(csv(trace.projectId())).append(',').append(csv(trace.sessionId()))
+                .append(',').append(csv(trace.plotUid())).append(',').append(csv(trace.imageId()))
+                .append(',').append(csv(image)).append(',').append(csv(raw)).append(',').append(trace.origin()).append(',').append(csv(trace.note()))
+                .append(',').append(utc(capture.capturedAt())).append(',').append(csv(capture.timeSource()))
+                .append(',').append(value(capture.latitude())).append(',').append(value(capture.longitude()))
+                .append(',').append(csv(capture.locationSource())).append(',').append(value(capture.accuracyMeters()))
+                .append(',').append(capture.locationTime()==null ? "" : utc(capture.locationTime()));
+        appendSite(rows,trace.projectSite());
+        appendSite(rows,trace.sessionSite());
+        appendSite(rows,trace.plotSite());
+        appendSite(rows,trace.imageSite());
+        appendSite(rows,trace.site());
+        rows.append(',').append(trace.siteLevel());
+    }
+
+    private static String utc(long timestamp) {
+        return timestamp > 0 ? Instant.ofEpochMilli(timestamp).toString() : "";
+    }
+
+    private static String value(Double n) { return n == null ? "" : n.toString(); }
+
+    private static void appendSite(StringBuilder rows, FieldSite site) {
+        rows.append(',').append(site == null ? "" : site.latitude())
+                .append(',').append(site == null ? "" : site.longitude());
+    }
+
+    /** Includes every session and every planned plot, even before the first photo has been taken. */
+    static String fieldDesign(Cursor rows) {
+        StringBuilder csvRows = new StringBuilder("experiment_id,project,project_latitude,project_longitude," +
+                "session_code,session,session_latitude,session_longitude,walking_order,plot_id,plot_number," +
+                "plot_uid,target_images,captured_images,plot_metadata_json,plot_latitude,plot_longitude," +
+                "field_latitude,field_longitude,field_location_level\r\n");
+        while (rows.moveToNext()) {
+            String project=rows.getString(0), session=rows.getString(4);
+            FieldSite projectSite=readSite(rows,2), sessionSite=readSite(rows,6);
+            csvRows.append(csv(project)).append(',').append(csv(rows.getString(1)));
+            appendSite(csvRows,projectSite);
+            csvRows.append(',').append(csv(session)).append(',').append(csv(rows.getString(5)));
+            appendSite(csvRows,sessionSite);
+            String plotSiteMetadata = rows.isNull(10) ? "" : rows.getString(10);
+            if (rows.isNull(8)) csvRows.append(",,,,,,,");
+            else {
+                String plot=rows.getString(9);
+                csvRows.append(',').append(rows.getInt(8)+1).append(',').append(csv(plot))
+                        .append(',').append(csv(FieldPlan.number(plot,plotSiteMetadata)))
+                        .append(',').append(csv(TraceIds.plotUid(project,session,plot)))
+                        .append(',').append(FieldPlan.target(plotSiteMetadata)).append(',').append(rows.getInt(11))
+                        .append(',').append(csv(plotSiteMetadata));
+            }
+            FieldSite plotSite=FieldSite.fromPlot(plotSiteMetadata);
+            appendSite(csvRows,plotSite);
+            FieldSite effective=plotSite!=null ? plotSite : sessionSite!=null ? sessionSite : projectSite;
+            appendSite(csvRows,effective);
+            csvRows.append(',').append(plotSite!=null ? "plot" : sessionSite!=null ? "session" : projectSite!=null ? "project" : "")
+                    .append("\r\n");
+        }
+        return csvRows.toString();
+    }
+
+    private static FieldSite readSite(Cursor row,int column) {
+        return row.isNull(column) ? null : new FieldSite(row.getDouble(column),row.getDouble(column+1));
+    }
+
     private static void writeSpikes(ZipOutputStream zip,Store.Photo p,StringBuilder spikes,StringBuilder children) throws Exception {
         String folder="spike-runs/"+p.id()+"/";
         entry(zip,folder+"detector.json",Files.readAllBytes(p.result().toPath()));

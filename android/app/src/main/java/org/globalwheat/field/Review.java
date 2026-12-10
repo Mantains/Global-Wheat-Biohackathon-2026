@@ -371,6 +371,7 @@ final class Review {
             a.block(a.text(context,14,GRAY,false),8);
             a.block(a.text(spikeFocus ? a.s("Spike ","麦穗 ")+a.highlight : a.s("Spikelets per spike","逐穗小穗计数"),24,INK,true),4);
             SpikeReview.render(a,p);
+            if(!spikeFocus) a.captureDetailsButton(p);
             return;
         }
         String group=p.options().group();
@@ -385,6 +386,7 @@ final class Review {
         a.block(a.text(p.full()?p.options().summary():Parameters.title(p.model())+"   /   "+p.options().summary(),14,GRAY,false),2);
         if (!p.options().spec().instances()) {
             a.showImage(p, null);
+            a.captureDetailsButton(p);
             return;
         }
         if(!p.full() && section==TRAITS)section=IMAGE;
@@ -392,6 +394,7 @@ final class Review {
                 i->{section=i;redraw(0);});
         if(section==IMAGE) {
             a.showImage(p,this::inspect);
+            a.captureDetailsButton(p);
             a.block(a.button(a.s("Inspect ","查看")+plural.toLowerCase(Locale.US)+"  ›",WHITE,GREEN,()->{section=LIST;redraw(0);}),12);
         } else if(section==LIST) {
             if(p.heads()==0) {

@@ -4,6 +4,12 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.13.0 (build 21)
+
+- Create plots on the phone or import a design with per-plot photo targets. See the saved count before moving to the next plot.
+- Set experiment and session IDs, record field locations and add a photo note while cropping. Camera photos can also record a measured location.
+- Find images by experiment, session and plot in the gallery and project ZIP. Export the field design, capture times, coordinates, notes and analysis settings together.
+
 ## 1.12.1 (build 20)
 
 - Select field design CSV files that Android Downloads labels as comma-separated values, including the saved sample.

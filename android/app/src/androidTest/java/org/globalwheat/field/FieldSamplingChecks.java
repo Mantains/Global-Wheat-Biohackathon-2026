@@ -12,6 +12,7 @@ import java.io.FileOutputStream;
 /** An asymmetric image makes a crop from the wrong corner observable on a real decoder. */
 final class FieldSamplingChecks {
     static void verify(Context context) throws Exception {
+        PlotTargetChecks.verify();
         android.content.Intent picker = FieldCapture.fieldDesignPicker();
         android.content.ClipDescription accepted = new android.content.ClipDescription("Field design",
                 picker.getStringArrayExtra(android.content.Intent.EXTRA_MIME_TYPES));

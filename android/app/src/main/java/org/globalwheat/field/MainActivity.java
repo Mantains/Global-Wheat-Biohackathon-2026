@@ -103,6 +103,42 @@ public class MainActivity extends FieldActivity {
         String lang=prefs.getString("language","en");
         chinese=lang.equals("zh") || (lang.equals("system") && Locale.getDefault().getLanguage().equals("zh"));
     }
+    private static final int REQUEST_CAMERA_LOCATION = 49;
+    private FieldLocation fieldLocation;
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (prefs.getBoolean(FieldLocation.ENABLED,false)) {
+            if(fieldLocation==null) fieldLocation=new FieldLocation(this);
+            fieldLocation.start();
+        }
+    }
+
+    @Override protected void onStop() {
+        if(fieldLocation!=null) fieldLocation.stop();
+        super.onStop();
+    }
+
+    android.location.Location captureFix(long time) {
+        return fieldLocation!=null && prefs.getBoolean(FieldLocation.ENABLED,false) ? fieldLocation.latest(time) : null;
+    }
+
+    boolean hasLocationPermission() {
+        return checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void configureLocation(boolean enabled) {
+        if(!enabled) { if(fieldLocation!=null) fieldLocation.stop(); return; }
+        if(!hasLocationPermission()) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION},REQUEST_CAMERA_LOCATION);
+        } else {
+            if(fieldLocation==null) fieldLocation=new FieldLocation(this);
+            fieldLocation.start();
+        }
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         db=Store.get(this);
@@ -434,11 +470,42 @@ public class MainActivity extends FieldActivity {
             });
         });
     }
+    void captureDetailsButton(Photo p) {
+        block(button(s("Capture details","采集详情"),GREEN,MINT,()->showCaptureDetails(p)),4);
+    }
+
+    private void showCaptureDetails(Photo p) {
+        CaptureTrace trace=p.trace();
+        CaptureMetadata meta=trace.metadata();
+        String missing=s("Not recorded","未记录");
+        StringBuilder details=new StringBuilder(s("Experiment ID · ","试验 ID · ")).append(trace.projectId())
+                .append("\n").append(s("Session ID · ","批次 ID · ")).append(trace.sessionId())
+                .append("\n").append(s("Plot · ","小区 · ")).append(trace.plotId().isEmpty()?missing:trace.plotId())
+                .append("\n").append(s("Image ID · ","图像 ID · ")).append(trace.imageId());
+        FieldSite site=trace.site();
+        details.append("\n").append(s("Image filename · ","图像文件名 · ")).append(trace.imageStem()).append(".jpg");
+        details.append("\n\n").append(s("Assigned field location · ","关联地块位置 · "))
+                .append(site==null?missing:site.latitude()+", "+site.longitude()+" ("+trace.siteLevel()+")");
+        details.append("\n").append(s("Camera location · ","拍摄位置 · ")).append(meta.latitude()==null?missing:
+                meta.latitude()+", "+meta.longitude()+" ("+meta.locationSource()+")");
+        if(meta.accuracyMeters()!=null) details.append(" ± ").append(meta.accuracyMeters()).append(" m");
+        details.append("\n").append(s("Captured · ","拍摄时间 · ")).append(meta.capturedAt()>0
+                ? java.time.Instant.ofEpochMilli(meta.capturedAt())+" ("+meta.timeSource()+")" : missing);
+        if(!meta.sourceLocalTime().isEmpty()) details.append("\n").append(s("Original local time · ","原始本地时间 · ")).append(meta.sourceLocalTime());
+        details.append("\n").append(s("Added · ","添加时间 · ")).append(java.time.Instant.ofEpochMilli(p.stamp()));
+        if(!trace.note().isEmpty()) details.append("\n\n").append(s("Capture note · ","采集时备注 · ")).append(trace.note());
+        if(!p.note().equals(trace.note()) && !p.note().isEmpty())
+            details.append("\n").append(s("Record note · ","记录备注 · ")).append(p.note());
+        new AlertDialog.Builder(this).setTitle(s("Capture details","采集详情")).setMessage(details)
+                .setPositiveButton(android.R.string.ok,null).show();
+    }
+
     void showPhoto(Photo p) {
         if(!p.plot().isEmpty())block(text(s("Plot ","小区 ")+p.plotNumber(),17,INK,true),6);
         if (p.captureId() != p.id()) block(text(s("Source photo #", "原始采集照片 #") + p.captureId(),
                 14, GRAY, false), 6);
         block(text(title()+"  /  "+p.sessionName()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
+        captureDetailsButton(p);
         block(text(label(p)+"    "+p.model(),20,INK,true),8);
         block(text(processing.label(p.processing()),14,GRAY,false),4);
         if (!p.original().available()) {
@@ -487,7 +554,7 @@ public class MainActivity extends FieldActivity {
             db.state(p.id(),"waiting","",0); Upload.schedule(this);draw(false);
         }),10);
         block(button(p.note().isEmpty()?s("+  Add plot, cultivar or sample notes","＋ 添加地块、品种或样本备注"):p.note()+s("   ·   Edit","   ·   编辑"),GREEN,MINT,
-                ()->edit(s("Record notes","记录备注"),p.note(),value->{db.note(p.id(),value);draw(true);})),14);
+                ()->editNote(p)),14);
         if(!p.state().equals("active"))block(button(s("Delete record","删除记录"),RED,WHITE,()->library.delete(Collections.singletonList(p))),10);
     }
     void showImage(Photo p,java.util.function.IntConsumer onHit) {
@@ -584,6 +651,17 @@ public class MainActivity extends FieldActivity {
             }); }
         });
     }
+    void editNote(Photo p) {
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setMinLines(2); input.setMaxLines(6);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
+        input.setText(p.note());
+        new AlertDialog.Builder(this).setTitle(s("Photo note","照片备注")).setView(input)
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(s("Save","保存"),(d,w)->{db.note(p.id(),input.getText().toString().trim());draw(true);}).show();
+    }
+
     void edit(String name,String value,java.util.function.Consumer<String> save) {
         EditText input=new EditText(this);
         input.setText(value);
@@ -604,13 +682,7 @@ public class MainActivity extends FieldActivity {
     }
     void newProject(){editProject(true);}
     void editProject(boolean add) {
-        edit(add?s("New project","新建项目"):s("Rename project","重命名项目"),add?"":title(),v->{
-            if(v.isEmpty() || db.projects().entrySet().stream().anyMatch(e->
-                    (add || e.getKey()!=project) && displayName(e.getValue()).equalsIgnoreCase(v))){
-                toast(s("Enter a unique project name.","请输入不重复的项目名称。"));return;
-            }
-            switchTo(db.project(add?0:project,v));
-        });
+        StudyDialog.open(this,true,add?0:project,add?"":title());
     }
     void switchTo(long id) {
         review.clear();
@@ -703,6 +775,7 @@ public class MainActivity extends FieldActivity {
         panel.addView(modelPicker.settings(models));
         gap(panel,8);
         panel.addView(text(s("Records and review","记录和结果查看"),14,GREEN,true));
+        CheckBox cameraGps=preference(panel,s("Record phone location for camera photos","记录相机拍照时的手机位置"),FieldLocation.ENABLED,false);
         CheckBox oldest=preference(panel,s("Show oldest records first","按最早记录优先排序"),"oldest",false);
         CheckBox focus=preference(panel,s("Highlight masks in previews","在缩略图突出目标掩膜"),"focus",true);
         CheckBox dense=preference(panel,s("Show boxes and scores on dense images","密集图像也显示边框和分数"),"denseLabels",false);
@@ -728,12 +801,13 @@ public class MainActivity extends FieldActivity {
                 boolean start=auto.isChecked() && (changed || !automatic());
                 SharedPreferences.Editor edit=prefs.edit().putString("language",codes[languages.getSelectedItemPosition()])
                     .putBoolean("oldest",oldest.isChecked()).putBoolean("denseLabels",dense.isChecked())
-                    .putBoolean("focus",focus.isChecked());
+                    .putBoolean("focus",focus.isChecked()).putBoolean(FieldLocation.ENABLED,cameraGps.isChecked());
                 ModelPicker.save(prefs, edit, models);
                 edit.putBoolean("autoUpload",auto.isChecked());
                 if(tab==2 && (changed || start))edit.putBoolean("paused",true);
                 if(focus.isChecked()!=prefs.getBoolean("focus",true))review.focusMasks=focus.isChecked();
                 edit.apply();language();dialog.dismiss();
+                configureLocation(cameraGps.isChecked());
                 if(tab!=2 && start)Upload.schedule(this);
                 if(start && paused())new AlertDialog.Builder(this)
                     .setTitle(s("Queue paused","队列已暂停"))
@@ -745,7 +819,6 @@ public class MainActivity extends FieldActivity {
         });
     }
     void export() {
-        if(db.photos(project).isEmpty()) {toast(s("This project has no photos.","此项目没有照片。"));return;}
         exportProject=project;
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WheatField-"+project+"-"+System.currentTimeMillis()+".zip");
@@ -754,7 +827,11 @@ public class MainActivity extends FieldActivity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
-        intake.permissionResult(code,results);
+        if(code==REQUEST_CAMERA_LOCATION) {
+            if(hasLocationPermission()) configureLocation(true);
+            else { prefs.edit().putBoolean(FieldLocation.ENABLED,false).apply();
+                toast(s("Phone location is off. You can still save photos.","手机定位已关闭，仍可保存照片。")); }
+        } else intake.permissionResult(code,results);
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
@@ -766,12 +843,11 @@ public class MainActivity extends FieldActivity {
         long target=exportProject;
         if(result==RESULT_OK && data!=null && data.getData()!=null) {
             Uri dest=data.getData();
-            List<Photo> snapshot=db.photos(target);
-            String name=db.projects().get(target);
-            toast(s("Exporting ","正在导出 ")+snapshot.size()+s(" records"," 条记录"));
+            toast(s("Exporting project…","正在导出项目…"));
             io.execute(()->{
                 try(OutputStream out=getContentResolver().openOutputStream(dest,"wt")) {
-                    Export.write(out,name,snapshot);
+                    Store.ProjectExport snapshot=db.exportSnapshot(target);
+                    Export.write(out,snapshot.name(),snapshot.photos(),snapshot.fieldDesign(),getCacheDir());
                     runOnUiThread(()->toast(s("Project ZIP exported.","项目 ZIP 已导出。")));
                 } catch(Exception e) { runOnUiThread(()->toast(s("Export failed. Check permissions and storage.","导出失败，请检查权限和存储空间。"))); }
             });

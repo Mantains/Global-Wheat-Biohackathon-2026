@@ -32,7 +32,9 @@ final class GalleryChecks {
                     jpeg.writeTo(out);
                 }
                 check(!Arrays.asList(OriginalAlbum.pending(context)).contains(file));
-                file=OriginalAlbum.confirm(file);
+                String stem=TraceIds.imageStem("DEMO","Morning","001",java.util.UUID.randomUUID().toString());
+                file=OriginalAlbum.confirm(file,stem);
+                check(file.getName().equals(stem+".jpg"));
                 check(Arrays.asList(OriginalAlbum.pending(context)).contains(file));
                 published=OriginalAlbum.publish(context,file);
                 try(Cursor row=context.getContentResolver().query(published,new String[]{

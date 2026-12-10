@@ -21,6 +21,10 @@ public final class PreflightActivity extends FieldActivity {
     private ImageSettings highSettings;
     private boolean zh;
     private CheckBox advance;
+    private EditText note;
+    private SiteInputs coordinates;
+    private String draftNote="", draftLat="", draftLon="";
+    private boolean coordinatesOpen;
 
     private String s(String en, String cn) { return zh ? cn : en; }
     @Override public void onCreate(Bundle state) {
@@ -33,6 +37,10 @@ public final class PreflightActivity extends FieldActivity {
         if (state != null) highSettings = new ImageSettings(state.getInt("highEdge", highSettings.longEdge()),
                 state.getInt("highQuality", highSettings.quality()));
         if (state != null) crop = SourceCrop.unpack(state.getString("crop"));
+        if (state != null) {
+            draftNote=state.getString("note",""); draftLat=state.getString("fieldLat","");
+            draftLon=state.getString("fieldLon",""); coordinatesOpen=state.getBoolean("coordinatesOpen");
+        }
         setContentView(new ProgressBar(this));
         codec.execute(() -> {
             int[] size = new int[2];
@@ -127,9 +135,25 @@ public final class PreflightActivity extends FieldActivity {
         upload.addView(uploadSize);
         chooseResolution(settings);
 
+        gap(body,12);
+        String noteLabel=s("Photo note","照片备注");
+        body.addView(text(noteLabel,17,INK,true));
+        note=new EditText(this);
+        note.setContentDescription(noteLabel);
+        note.setHint(s("e.g. yellow leaves, leaf rolling","例如黄叶、卷叶"));
+        note.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setMaxLines(5);
+        note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});
+        note.setText(draftNote);
+        body.addView(note);
+        gap(body,8);
+        coordinates = new SiteInputs(this,body,zh,draftLat,draftLon,coordinatesOpen);
+        String inherited=getIntent().getStringExtra("inheritedSite");
+        body.addView(text(inherited==null ? s("Field coordinates can be added here.","可在此填写地块坐标。")
+                : s("Assigned field location · ","关联地块位置 · ")+inherited,14,GRAY,false));
         if (plot != null && !plot.isEmpty()) {
             advance = new CheckBox(this);
-            advance.setText(s("Move to next plot after saving","保存后前往下一小区"));
+            advance.setText(s("Move to next plot when target is reached","达到目标数量后前往下一小区"));
             advance.setTextColor(INK);
             advance.setMinHeight(dp(48));
             advance.setChecked(step);
@@ -141,12 +165,19 @@ public final class PreflightActivity extends FieldActivity {
         actions.addView(button(s("Skip","跳过"), GREEN, MINT, () -> { setResult(RESULT_FIRST_USER); finish(); }));
         gap(actions, 8);
         flex(actions, button(s("Save photo","保存照片"), WHITE, GREEN, () -> {
-            setResult(RESULT_OK,new Intent().putExtra("crop",crop.pack()).putExtra("edge",settings.longEdge())
-                    .putExtra("quality",settings.quality()).putExtra("advance",advance == null || advance.isChecked()));
+            FieldSite site;
+            try { site=coordinates.read(zh); } catch (IllegalArgumentException invalid) { return; }
+            Intent result=new Intent().putExtra("crop",crop.pack()).putExtra("edge",settings.longEdge())
+                    .putExtra("quality",settings.quality()).putExtra("advance",advance == null || advance.isChecked())
+                    .putExtra("note",note.getText().toString().trim());
+            if(site!=null) result.putExtra("fieldLat",site.latitude()).putExtra("fieldLon",site.longitude());
+            setResult(RESULT_OK,result);
             finish();
         }));
         root.addView(actions);
+        root.setFocusableInTouchMode(true);
         setContentView(root);
+        root.requestFocus();
         picker.post(() -> picker.select(initial.rect()));
     }
 
@@ -188,6 +219,10 @@ public final class PreflightActivity extends FieldActivity {
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putString("note",note==null?draftNote:note.getText().toString());
+        out.putString("fieldLat",coordinates==null?draftLat:coordinates.latitude.getText().toString());
+        out.putString("fieldLon",coordinates==null?draftLon:coordinates.longitude.getText().toString());
+        out.putBoolean("coordinatesOpen",coordinates==null?coordinatesOpen:coordinates.fields.getVisibility()==View.VISIBLE);
         out.putInt("highEdge", highSettings.longEdge());
         out.putInt("highQuality", highSettings.quality());
         out.putString("crop",crop == null ? "" : crop.pack()); out.putInt("edge",settings.longEdge());
