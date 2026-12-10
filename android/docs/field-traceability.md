@@ -1,6 +1,8 @@
 # Tracing a field photo to its plot
 
-This design note proposes how a field crew should identify, locate and count photos. Use the [field guide](field-guide.md) for the controls available in your build.
+[简体中文](field-traceability.zh-CN.md)
+
+WheatField keeps the original experiment, session and plot alongside each acquisition. Use the [field guide](field-guide.md) for the controls and the [export reference](export-reference.md) for the corresponding columns.
 
 ## What should follow a photo
 
@@ -15,10 +17,10 @@ A researcher can photograph a detached ear in the laboratory. That photo should 
 
 ## Decisions for the field crew
 
-1. **Start with or without a design file.** Accept a CSV in walking order or let a crew create numbered plots on the phone. Preview the sequence before applying it. Field Book offers local entry creation with a start corner, walking direction and pattern, and can import positions for individual entries. A simple numbered walk covers the first WheatField use case. [Field Book field guide](https://github.com/PhenoApps/Field-Book/blob/main/docs/fields.md) · [Field Book field creation source](https://github.com/PhenoApps/Field-Book/blob/cd1cb478af18b1694f1a3ff060aaa7602c98b10d/app/src/main/java/com/fieldbook/tracker/viewmodels/FieldCreatorViewModel.kt)
-2. **Count saved acquisitions per plot.** Show progress such as `Plot 001 · 2 of 3 photos`. Count a capture after saving succeeds. A cancelled crop, upload retry or second model run contributes zero additional captures. Offer a way to return to a plot for extra images.
-3. **Record what the observer saw.** On the crop screen accept notes such as “yellow lower leaves” in the observer's own words. Preserve that text separately from model predictions and scores.
-4. **Make an exported image understandable on its own.** Include the readable experiment, session, plot and capture number in the filename. Export the exact relative path, permanent image identifier and parent links in the metadata tables. Include the crop, processed dimensions, model identifier and request parameters so a collaborator can reconstruct the input and inspect the saved output.
+1. **Set up the walk.** On **Capture**, import a CSV in walking order or use **Create plots** for a numbered walk. Preview the sequence before applying it. The sample CSV covers three blocks of 300 plots, with three photos per plot. Use **Review field design → Find** to locate a plot by full ID or printed number. Field Book also supports a start corner, walking direction and pattern when creating entries. [Field Book field guide](https://github.com/PhenoApps/Field-Book/blob/main/docs/fields.md) · [Field Book field creation source](https://github.com/PhenoApps/Field-Book/blob/cd1cb478af18b1694f1a3ff060aaa7602c98b10d/app/src/main/java/com/fieldbook/tracker/viewmodels/FieldCreatorViewModel.kt)
+2. **Track saved acquisitions per plot.** Capture shows progress such as `Plot 001 · 2/3 photos`. The app adds to that count after a photo saves successfully. A cancelled crop, upload retry or second model run contributes zero additional captures. Tap the active plot button, then **Choose plot**, to return for extra views.
+3. **Record what the observer saw.** Enter **Photo note** in **Prepare photo**. In **Capture details**, check the note, acquisition time and separate camera and field location sources. An image-level field position takes precedence over the plot, session and project positions, in that order.
+4. **Trace an exported analysis to its acquisition.** The JPEG filename includes readable experiment, session and plot codes and the capture number. **Library → Export entire project** saves a ZIP and a matching folder. Use `field_design.csv` to include plots with no photos, `records.csv` for image paths and acquisition metadata, and `manifest.json` for each model step. Join analyses by `record_id` within the export. Use the permanent `image_id` to group reruns of the same acquisition. A readable label such as `EXP1-S1-P01-#1` follows a photo after a move or rerun. If all records in its original numbering scope are deleted, a later photo can reuse its label and has a different `image_id`.
 
 ## Community practices and scope
 

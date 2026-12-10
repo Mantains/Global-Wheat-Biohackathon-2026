@@ -1,5 +1,7 @@
 # Build WheatField
 
+English · [简体中文](README.zh-CN.md)
+
 [Contributing](CONTRIBUTING.md) · [Field guide](docs/field-guide.md) · [Architecture](docs/architecture.md) · [Version history](CHANGELOG.md) · [Releases](docs/releases.md) · [Working agreements](../AGENTS.md)
 
 ## First checkout
@@ -36,6 +38,12 @@ adb shell am instrument -w -e gallery true org.globalwheat.field.test/org.global
 
 Look for both `gallery=passed` and `library=passed`. The test writes a synthetic image via FileProvider, publishes it in Pictures/WheatField, checks a Fast-to-High rebuild, SAM geometry, batch rollback and original integrity after record deletion before removing its own gallery entry. No analysis job is scheduled. Separately check the camera app on the target device. Cancel once and confirm no new entry appears, then accept one photo and check the album and the selected session.
 
-On Android 10 or later, pass `-e settings true` to the instrumentation command to check screen sharing. This opens Settings, verifies that only the key editor blocks capture, applies a synthetic value and cancels Settings without saving. Look for `settings=passed`.
+On Android 10 or later, run the full device checks with a test phone unlocked.
 
-Field sampling uses a synthetic rotated JPEG and an in-memory database in the device checks. Look for `fieldSampling=passed`. The test interrupts a simulated child prediction, resumes the same analysis and checks the exported crop offsets, saved plot, and per-spike counts. The optional Settings check also opens the actual photo preflight, changes its region and skips the synthetic photo. See the [field sampling design](docs/field-sampling.md).
+```sh
+adb shell am instrument -w -e gallery true -e settings true org.globalwheat.field.test/org.globalwheat.field.LibraryChecks
+```
+
+Look for `library=passed`, `trace=passed`, `fieldSampling=passed`, `folderExport=passed`, `gallery=passed` and `settings=passed`, followed by `INSTRUMENTATION_CODE: -1`. The runner reports a failure in the instrumentation output even when the shell command exits successfully.
+
+The checks exercise the crop screen, protect the key editor during screen sharing, verify the project ZIP and matching directory, and inspect a saved peduncle mask independently of the spikelet count. Field tests save and import the 900-plot sample, then pinch, pan and select plots in a separate 12,000-plot layout. Another test resumes an interrupted per-spike analysis and checks the exported crop offsets. See the [field sampling guide](docs/field-sampling.md) and [export reference](docs/export-reference.md).

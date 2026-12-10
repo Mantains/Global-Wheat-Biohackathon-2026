@@ -1,5 +1,7 @@
 # WheatField Android history
 
+[简体中文](CHANGELOG.zh-CN.md)
+
 Build numbers come from the APK manifest. Historical links point to source commits on the Android branch. Versions before 1.3.1 retain their original two-part names. These are development builds for field evaluation.
 
 ## Unreleased

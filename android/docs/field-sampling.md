@@ -1,5 +1,7 @@
 # Collecting field photos and counting spikelets per spike
 
+[简体中文](field-sampling.zh-CN.md)
+
 ## Field sampling plan
 
 | Person and task | Interaction | Acceptance check |
@@ -10,6 +12,10 @@
 | A reviewer checks a multi-spike photo | Open the analysis, choose a detected spike, then inspect its spikelets. | Each spikelet has a parent spike. A spike with a completed empty result has a count of zero. A missing result remains pending. |
 
 ## On the phone
+
+1. In **Capture**, select the project and session. Tap **Create plots** for a numbered walk or **Import field design → Choose CSV** for an existing layout. Preview the sampling order and tap **Use design**. To try the example, use **Save sample CSV** and then import it. It has 900 plots, with 300 synthetic accessions in each of three blocks and a target of three photos per plot.
+2. Open **Review field design** on Capture or Review. Use **Fit field**, drag or pinch to navigate, and use **Find** to locate a plot by full ID or printed number. Tap a plot to see its accession and progress when those are available. **Current plot** centers the map on the active plot. To change the capture assignment, use the active plot button on Capture and tap **Choose plot**.
+3. If the photo contains several spikes and you want an individual count for each, choose **Spikelets per spike** on Capture before taking or importing it. On a completed record, **Count spikelets per spike** starts a separate analysis of the saved photo.
 
 In **Prepare photo**, drag a corner or tap **Crop coordinates**. Choose **Fast** or **High resolution** to see the upload dimensions. **Full image** restores the original frame. **Save photo** confirms the displayed region and plot.
 
@@ -25,7 +31,9 @@ Predicted spikelets in overlapping spike crops can include a neighboring spike's
 
 ## Photo and analysis identifiers
 
-In records.csv, `capture_id` identifies the acquired photo and `id` identifies its analysis record. New reruns share the original capture ID and keep independent results. Historical records without an explicit relationship use their own record ID. Within a run, use the spike ID together with the record ID to identify a spike. Include its parent spike ID when looking up a spikelet.
+Choose **Library → Export entire project** to save a ZIP and a matching browsable folder. Start with `manifest.json` to find the whole-photo detector response and each saved per-spike response. Join `spikes.csv` and `spikelet_instances.csv` on both `record_id` and `spike_id`. Keep completed parents with zero children when summarizing counts. A pending parent has a blank count.
+
+In `records.csv`, `id` (also `record_id`) identifies an analysis record. Reruns share the same permanent `image_id` and local `capture_id` and keep independent results. Historical records without an explicit relationship use their own record ID as `capture_id`. Use `image_id` to count distinct acquisitions represented in the export. See the [field guide](field-guide.md) for capture and review controls and the [export reference](export-reference.md) for geometry and joins.
 
 ## Components
 

@@ -1,5 +1,7 @@
 # WheatField working agreements
 
+English · [简体中文](AGENTS.zh-CN.md)
+
 These instructions apply to human contributors and coding agents on the Android track. Read [the event contribution rules](docs/CONTRIBUTING.md) as well. The original [Renku instructions](docs/renku-agents.md) apply to the Python environment, examples and gateway experiments. Keep the event's security and human review requirements in both tracks.
 
 ## Mission and decision rules
@@ -24,7 +26,7 @@ These are proposed priorities. Use the issue tracker for assignment and status. 
 - Keep UI code focused on rendering and intent handling. Put record invariants and atomic writes in Store. Keep model-specific parsing, geometry and statistics testable without an Activity. Prefer small, independent extractions over unrelated rewrites.
 - Use four spaces, descriptive Java names and UTF-8. Keep diffs focused. Explain coordinate systems, state transitions and non-obvious constraints. Avoid formatting unrelated code. Discuss new dependencies, storage formats or platform requirements in the PR.
 - Reuse Android platform APIs and maintained open-source components for common tasks. Check the upstream license, supported Android versions and behavior on a phone. Keep plot assignment, workflow provenance and other field-specific rules in the app. Document the reason when a custom implementation is necessary.
-- English is the default UI. Supply Simplified Chinese through the existing localization path. Use consistent units and accessible labels, 48 dp touch targets and text in addition to status colors. Check large text and narrow screens.
+- English is the default UI. Supply Simplified Chinese through the existing localization path. Use consistent units and accessible labels, 48 dp touch targets and text in addition to status colors. Check large text and narrow screens. Update both language editions of affected Android documentation in the same PR and keep their language links.
 
 ## Product invariants
 
