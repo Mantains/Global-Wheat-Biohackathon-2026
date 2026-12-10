@@ -32,7 +32,9 @@ final class GalleryChecks {
                     jpeg.writeTo(out);
                 }
                 check(!Arrays.asList(OriginalAlbum.pending(context)).contains(file));
-                file=OriginalAlbum.confirm(file);
+                String stem=TraceIds.imageStem("DEMO","Morning","001",java.util.UUID.randomUUID().toString());
+                file=OriginalAlbum.confirm(file,stem);
+                check(file.getName().equals(stem+".jpg"));
                 check(Arrays.asList(OriginalAlbum.pending(context)).contains(file));
                 published=OriginalAlbum.publish(context,file);
                 try(Cursor row=context.getContentResolver().query(published,new String[]{
@@ -58,6 +60,7 @@ final class GalleryChecks {
                 check(high.options().size == 784 && high.stamp() == stored.stamp());
                 long repeat = db.rerun(high, Parameters.profile(), ImageSettings.FAST);
                 check(db.find(repeat).w() == 1008 && db.find(repeat).original().equals(link));
+                check(db.find(repeat).captureId() == high.id() && high.captureId() == high.id());
                 check(db.find(high.id()).equals(high));
                 check(!db.reprocess(java.util.Collections.singletonList(stored), ImageSettings.HIGH));
                 check(db.find(high.id()).equals(high));

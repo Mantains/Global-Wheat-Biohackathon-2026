@@ -68,7 +68,7 @@ final class Library {
         a.block(row,6);a.divider(6);
     }
     void projectActions(){
-        String[] actions={s("+ New project","＋ 新建项目"),s("Rename project","重命名项目"),
+        String[] actions={s("+ New project","＋ 新建项目"),s("Project details","项目详情"),
                 s("Export project","导出项目"),s("Delete project","删除项目")};
         new AlertDialog.Builder(a).setTitle(a.title()).setItems(actions,(d,i)->{
             switch(i){
@@ -82,16 +82,13 @@ final class Library {
     void edit(long id) {
         Map<Long,String> names=a.db.sessions(a.project);
         String initial=id==0?new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date()):names.get(id);
-        a.edit(id==0?s("New session","新建批次"):s("Rename session","重命名批次"),initial,name->{
-            if(name.isEmpty() || names.entrySet().stream().anyMatch(e->e.getKey()!=id && e.getValue().equalsIgnoreCase(name))) {
-                a.toast(s("Choose a unique session name.","请输入不重复的批次名称。"));return;
-            }
-            choose(a.db.session(a.project,id,name));
-        });
+        StudyDialog.open(a,false,id,initial);
     }
     String label(String key) {
         if(key.isEmpty())return s("All records","全部记录");
-        if(key.equals("profile"))return s("Full profile","综合分析");
+        if(key.equals("per-spike"))return s("Spikelets per spike","逐穗小穗计数");
+        if(key.equals("profile"))return s("Full profile · SPROUT 2","综合分析 · SPROUT 2");
+        if(key.equals("gwhs-profile"))return s("Full profile · GWHS","综合分析 · GWHS");
         String target=key.substring("target:".length());
         if(target.equals(Review.HEAD))return s("Wheat heads","麦穗");
         if(target.equals(Review.SPIKE))return s("Spikelets","小穗");
@@ -134,7 +131,7 @@ final class Library {
             head.addView(a.text(""+counts.getOrDefault("",0),15,GRAY,true));
             a.feedback(head,10);head.setOnClickListener(v->{if(!open)choose(id);else {collapsed=true;a.draw(true);}});
             if(open)head.addView(a.button(s("Edit","编辑"),GREEN,WHITE,()->{
-                List<String> actions=new ArrayList<>();actions.add(s("Rename session","重命名批次"));
+                List<String> actions=new ArrayList<>();actions.add(s("Session details","批次详情"));
                 if(counts.isEmpty() && names.size()>1)actions.add(s("Delete empty session","删除空批次"));
                 new AlertDialog.Builder(a).setTitle(entry.getValue()).setItems(actions.toArray(new String[0]),(d,i)->{
                     if(i==0)edit(id);
@@ -189,9 +186,9 @@ final class Library {
         TextView t=a.button(label,color,fill,run);a.pad(t,4,5);return t;
     }
     LinearLayout toolbar() {
-        List<Photo> items=new ArrayList<>(),profiles=new ArrayList<>();
+        List<Photo> items=new ArrayList<>();
         for(Photo p:selectable)if(selected.contains(p.id())) {
-            items.add(p);if(!p.full())profiles.add(p);
+            items.add(p);
         }
         LinearLayout bar=a.column();bar.setBackgroundColor(WHITE);a.pad(bar,12,4);
         LinearLayout top=a.row();
@@ -221,9 +218,9 @@ final class Library {
         }
         LinearLayout actions=a.row();
         a.flex(actions,action(s("Move","移动"),WHITE,GREEN,()->move(items)));
-        if(!profiles.isEmpty()){
+        if(!items.isEmpty()){
             a.gap(actions,6);
-            a.flex(actions,action(s("Profile ","综合分析 ")+profiles.size(),GREEN,MINT,()->a.batch(profiles)));
+            a.flex(actions,action(s("Profile ","综合分析 ")+items.size(),GREEN,MINT,()->a.batch(items)));
         }
         a.gap(actions,6);a.flex(actions,action(s("Delete","删除"),RED,0xffffeeea,()->delete(items)));
         bar.addView(actions);
@@ -265,6 +262,8 @@ final class Library {
         project.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,names));
         panel.addView(project,MATCH_PARENT,a.dp(48));
         EditText name=new EditText(a);name.setSingleLine();name.setHint(s("New project name","新项目名称"));panel.addView(name);
+        EditText experimentId=new EditText(a);experimentId.setSingleLine();
+        experimentId.setHint(s("Experiment ID (optional)","试验 ID（可选）"));panel.addView(experimentId);
         TextView dest=a.text(s("Destination session","目标批次"),14,INK,true);panel.addView(dest);
         panel.addView(sessionPicker,MATCH_PARENT,a.dp(48));
         List<Long> sessions=new ArrayList<>();
@@ -273,6 +272,7 @@ final class Library {
             public void onItemSelected(AdapterView<?> v,View child,int i,long row) {
                 boolean create=i==ids.size();
                 name.setVisibility(create?View.VISIBLE:View.GONE);
+                experimentId.setVisibility(name.getVisibility());
                 dest.setVisibility(create?View.GONE:View.VISIBLE);
                 sessionPicker.setVisibility(dest.getVisibility());
                 sessions.clear();
@@ -298,7 +298,10 @@ final class Library {
                 if(value.isEmpty() || projects.values().stream().anyMatch(p->a.displayName(p).equalsIgnoreCase(value))){
                     name.setError(s("Enter a unique project name.","请输入不重复的项目名称。"));return;
                 }
-                target=a.db.moveToNewProject(chosen,value);
+                try { target=a.db.moveToNewProject(chosen,value,experimentId.getText().toString().trim()); }
+                catch (IllegalArgumentException | android.database.sqlite.SQLiteConstraintException invalid) {
+                    experimentId.setError(s("Choose a valid, unique ID.","请输入有效且不重复的 ID。"));return;
+                }
                 if(target==0){dialog.dismiss();busy();return;}
                 batch=a.db.sessions(target).keySet().iterator().next();
             }else{

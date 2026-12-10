@@ -18,11 +18,7 @@ import java.util.concurrent.*;
 import static android.view.ViewGroup.LayoutParams.*;
 import static org.globalwheat.field.Store.Photo;
 
-public class MainActivity extends Activity {
-    // GWHS brand green needs dark text. Use the darker action green on white.
-    static final int PAPER=0xfff3f4f5, INK=0xff282f34, GREEN=0xff167549, BRAND=0xff2eb872,
-            MINT=0xffe6f6ee, GRAY=0xff53616a, WHITE=Color.WHITE, RED=0xffa43227,
-            LINE=0xffdce3e0, DEEP=INK;
+public class MainActivity extends FieldActivity {
     LinearLayout nav,footer;
     final Map<Long,CheckBox> recordChecks=new LinkedHashMap<>();
     final List<View> recordEdits=new ArrayList<>();
@@ -40,6 +36,7 @@ public class MainActivity extends Activity {
     final ModelPicker modelPicker = new ModelPicker(this);
     final ProcessingDialog processing = new ProcessingDialog(this);
     final CaptureScreen capture=new CaptureScreen(this);
+    final FieldCapture field = new FieldCapture(this);
     final PhotoIntake intake=new PhotoIntake(this);
     int tab, limit=30;
     volatile int generation;
@@ -83,6 +80,8 @@ public class MainActivity extends Activity {
         };
     }
     String traitName(String raw) {
+        String gwhs=GwhsTraits.label(raw,chinese);
+        if(!Objects.equals(gwhs,raw))return gwhs;
         String name=Profile.shortName(raw);
         if(!chinese)return name;
         return switch(name) {
@@ -104,6 +103,42 @@ public class MainActivity extends Activity {
         String lang=prefs.getString("language","en");
         chinese=lang.equals("zh") || (lang.equals("system") && Locale.getDefault().getLanguage().equals("zh"));
     }
+    private static final int REQUEST_CAMERA_LOCATION = 49;
+    private FieldLocation fieldLocation;
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (prefs.getBoolean(FieldLocation.ENABLED,false)) {
+            if(fieldLocation==null) fieldLocation=new FieldLocation(this);
+            fieldLocation.start();
+        }
+    }
+
+    @Override protected void onStop() {
+        if(fieldLocation!=null) fieldLocation.stop();
+        super.onStop();
+    }
+
+    android.location.Location captureFix(long time) {
+        return fieldLocation!=null && prefs.getBoolean(FieldLocation.ENABLED,false) ? fieldLocation.latest(time) : null;
+    }
+
+    boolean hasLocationPermission() {
+        return checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void configureLocation(boolean enabled) {
+        if(!enabled) { if(fieldLocation!=null) fieldLocation.stop(); return; }
+        if(!hasLocationPermission()) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION},REQUEST_CAMERA_LOCATION);
+        } else {
+            if(fieldLocation==null) fieldLocation=new FieldLocation(this);
+            fieldLocation.start();
+        }
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         db=Store.get(this);
@@ -117,7 +152,7 @@ public class MainActivity extends Activity {
         review.focusMasks=prefs.getBoolean("focus",true);
         if(state!=null) {
             exportProject=state.getLong("exportProject");
-            intake.restore(state);
+            field.restore(state);intake.restore(state);
             library.all=state.getBoolean("allSessions");
             library.kind=state.getString("kind");
             limit=state.getInt("limit",30);
@@ -129,22 +164,16 @@ public class MainActivity extends Activity {
         }
         root=column();
         root.setBackgroundColor(PAPER);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
-        ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
-            androidx.core.graphics.Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars() |
-                    WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
-            v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-            return insets;
-        });
+        fitSystemBars(root);
         setContentView(root);
         draw(false);
-        intake.checkOriginals();
+        intake.checkOriginals();intake.resumeCommit();
 
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong("exportProject",exportProject);
-        intake.save(out);
+        field.save(out);intake.save(out);
         out.putBoolean("allSessions",library.all);
         out.putString("kind",library.kind);
         out.putInt("limit",limit);
@@ -163,65 +192,10 @@ public class MainActivity extends Activity {
         else if(tab!=0) { tab=0; draw(false); }
         else super.onBackPressed();
     }
-    int dp(float d) { return Math.round(d*getResources().getDisplayMetrics().density); }
-    LinearLayout column() {
-        LinearLayout l=new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-    LinearLayout row() {
-        LinearLayout l=new LinearLayout(this);
-        l.setGravity(Gravity.CENTER_VERTICAL);
-        return l;
-    }
-    void pad(View v,int x,int y) { v.setPadding(dp(x),dp(y),dp(x),dp(y)); }
-    void round(View v,int color,int r) {
-        GradientDrawable bg=new GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(dp(r));
-        v.setBackground(bg);
-    }
-    void feedback(View v,int radius) {
-        GradientDrawable mask=new GradientDrawable();
-        mask.setColor(WHITE);mask.setCornerRadius(dp(radius));
-        v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x302eb872),null,mask));
-        v.setFocusable(true);
-    }
     void divider(int top) {
         View line=new View(this);line.setBackgroundColor(LINE);
         block(line,top);line.getLayoutParams().height=dp(1);
     }
-    void mark(TextView t,boolean active) {
-        t.setSelected(active);
-        if(active) {
-            GradientDrawable fill=new GradientDrawable();
-            fill.setColor(MINT);fill.setCornerRadius(dp(10));fill.setStroke(dp(2),GREEN);
-            t.setBackground(fill);
-        }
-    }
-    TextView text(String value,int size,int color,boolean bold) {
-        TextView t=new TextView(this);
-        t.setText(value);
-        t.setTextSize(size);
-        t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));
-        t.setFontFeatureSettings("tnum");
-        t.setTextColor(color);
-
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        return t;
-    }
-    TextView button(String value,int fg,int bg,Runnable action) {
-        TextView t=text(value,14,fg,true);
-        t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(48));
-        pad(t,12,8);
-        round(t,bg,10);feedback(t,10);
-        t.setOnClickListener(v->action.run());
-        t.setFocusable(true);
-        return t;
-    }
-    void flex(LinearLayout l, View v) { l.addView(v,new LinearLayout.LayoutParams(0,WRAP_CONTENT,1)); }
-    void gap(LinearLayout l,int n) { l.addView(new Space(this),dp(n),dp(n)); }
     void block(View v,int top) {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT);
         lp.topMargin=dp(top);
@@ -434,8 +408,9 @@ public class MainActivity extends Activity {
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
             info.addView(name);
+            if(!p.plot().isEmpty())info.addView(text(s("Plot ","小区 ")+p.plotNumber(),14,GREEN,true));
             gap(info,4);
-            String model=p.full()?s("Full profile","综合分析"):Parameters.title(p.model());
+            String model=p.options().perSpike?s("Spikelets per spike","逐穗小穗计数"):p.full()?ProfileSettings.label(this,p.options()):Parameters.title(p.model());
             if(queue)info.addView(text(p.sessionName()+"  ·  "+date(p),14,GRAY,false));
             if(p.done()) {
                 info.addView(text(model+"  ·  "+label(p),14,GRAY,false));
@@ -480,12 +455,13 @@ public class MainActivity extends Activity {
         }
     }
     void batch(List<Photo> batch) {
-        processing.profile(batch, settings -> {
+        Parameters recipe=ProfileSettings.preferred(prefs);
+        processing.profile(batch, recipe, settings -> {
             library.clearSelection();
             toast(s("Preparing ","正在准备 ")+batch.size()+s(" profiles"," 份综合分析"));
             io.execute(()->{
                 int added=0;
-                for(Photo p:batch)try {db.rerun(p,Parameters.profile(),settings);added++;}catch(Exception ignored){}
+                for(Photo p:batch)try {db.rerun(p,recipe,settings);added++;}catch(Exception ignored){}
                 if(added>0)Upload.schedule(this);
                 String message=s("Queued ","已加入队列 ")+added+s(" of "," / ")+batch.size()+s(" profiles"," 份综合分析");
                 runOnUiThread(()->{
@@ -494,8 +470,42 @@ public class MainActivity extends Activity {
             });
         });
     }
+    void captureDetailsButton(Photo p) {
+        block(button(s("Capture details","采集详情"),GREEN,MINT,()->showCaptureDetails(p)),4);
+    }
+
+    private void showCaptureDetails(Photo p) {
+        CaptureTrace trace=p.trace();
+        CaptureMetadata meta=trace.metadata();
+        String missing=s("Not recorded","未记录");
+        StringBuilder details=new StringBuilder(s("Experiment ID · ","试验 ID · ")).append(trace.projectId())
+                .append("\n").append(s("Session ID · ","批次 ID · ")).append(trace.sessionId())
+                .append("\n").append(s("Plot · ","小区 · ")).append(trace.plotId().isEmpty()?missing:trace.plotId())
+                .append("\n").append(s("Image ID · ","图像 ID · ")).append(trace.imageId());
+        FieldSite site=trace.site();
+        details.append("\n").append(s("Image filename · ","图像文件名 · ")).append(trace.imageStem()).append(".jpg");
+        details.append("\n\n").append(s("Assigned field location · ","关联地块位置 · "))
+                .append(site==null?missing:site.latitude()+", "+site.longitude()+" ("+trace.siteLevel()+")");
+        details.append("\n").append(s("Camera location · ","拍摄位置 · ")).append(meta.latitude()==null?missing:
+                meta.latitude()+", "+meta.longitude()+" ("+meta.locationSource()+")");
+        if(meta.accuracyMeters()!=null) details.append(" ± ").append(meta.accuracyMeters()).append(" m");
+        details.append("\n").append(s("Captured · ","拍摄时间 · ")).append(meta.capturedAt()>0
+                ? java.time.Instant.ofEpochMilli(meta.capturedAt())+" ("+meta.timeSource()+")" : missing);
+        if(!meta.sourceLocalTime().isEmpty()) details.append("\n").append(s("Original local time · ","原始本地时间 · ")).append(meta.sourceLocalTime());
+        details.append("\n").append(s("Added · ","添加时间 · ")).append(java.time.Instant.ofEpochMilli(p.stamp()));
+        if(!trace.note().isEmpty()) details.append("\n\n").append(s("Capture note · ","采集时备注 · ")).append(trace.note());
+        if(!p.note().equals(trace.note()) && !p.note().isEmpty())
+            details.append("\n").append(s("Record note · ","记录备注 · ")).append(p.note());
+        new AlertDialog.Builder(this).setTitle(s("Capture details","采集详情")).setMessage(details)
+                .setPositiveButton(android.R.string.ok,null).show();
+    }
+
     void showPhoto(Photo p) {
+        if(!p.plot().isEmpty())block(text(s("Plot ","小区 ")+p.plotNumber(),17,INK,true),6);
+        if (p.captureId() != p.id()) block(text(s("Source photo #", "原始采集照片 #") + p.captureId(),
+                14, GRAY, false), 6);
         block(text(title()+"  /  "+p.sessionName()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
+        captureDetailsButton(p);
         block(text(label(p)+"    "+p.model(),20,INK,true),8);
         block(text(processing.label(p.processing()),14,GRAY,false),4);
         if (!p.original().available()) {
@@ -516,34 +526,49 @@ public class MainActivity extends Activity {
             library.session=p.session();library.all=false;library.kind=null;
             prefs.edit().putLong("session."+project,p.session()).apply();tab=2;review.open(p,Review.IMAGE);
         }),10);
+        if (p.options().gwhs() && !p.done() && p.result().isFile()) {
+            String progress=GwhsProfile.symptomFile(p.result()).isFile()
+                    ?s("Both model results saved · local matching pending","两份模型结果已保存 · 等待本地匹配")
+                    :s("Structure saved · Symptom pending","结构结果已保存 · 等待症状结果");
+            block(text(progress,14,GREEN,true),8);
+        }
         showImage(p,null);
-        if(!p.full() && !p.state().equals("active"))
-            block(button(s("Run full profile   /   8 passes","综合分析   /   8 次请求"),WHITE,GREEN,()->processing.profile(Collections.singletonList(p), value -> rerun(p,Parameters.profile(),value))),12);
+        if(!p.state().equals("active")) {
+            Parameters recipe=ProfileSettings.preferred(prefs);
+            block(button(s("Run full profile · ","综合分析 · ")+ProfileSettings.label(this,recipe),WHITE,GREEN,
+                    ()->processing.profile(Collections.singletonList(p),recipe,value->rerun(p,recipe,value))),12);
+        }
         if(p.done() && p.heads()>=(p.model().equals(Gateway.SPROUT)?31:p.model().equals(Gateway.WEVIS)?p.options().limit:Integer.MAX_VALUE))
             block(text(s("Instance limit reached. Some targets may be missing.","已达到实例数量上限，部分目标可能遗漏。"),14,RED,true),8);
         if(p.done()) {
+            block(button(s("Count spikelets per spike","逐穗小穗计数"),INK,BRAND,
+                    ()->rerun(p,Parameters.spikeWorkflow())),12);
             if(!p.options().group().equals("wheat spikelet"))
-                block(button(s("Count spikelets","小穗计数"),INK,BRAND,()->rerun(p,Parameters.defaults(Gateway.SPROUT).target("wheat spikelet"))),12);
+                block(button(s("Count spikelets in whole photo","整张照片小穗计数"),GREEN,MINT,
+                        ()->rerun(p,Parameters.defaults(Gateway.SPROUT).target("wheat spikelet"))),6);
             block(button(s("Run again with another model or settings","更换模型或参数重新分析"),WHITE,GREEN,()->choose(p)),10);
         }
+        if(p.options().perSpike && !p.done() && p.result().isFile()) SpikeReview.render(this,p);
         if(!p.error().isEmpty())block(text(p.error(),14,p.state().equals("active")?GREEN:RED,false),8);
         if(p.state().equals("failed"))block(button(automatic()?s("Retry upload","重试上传"):s("Return to queue","重新加入队列"),WHITE,GREEN,()->{
             db.state(p.id(),"waiting","",0); Upload.schedule(this);draw(false);
         }),10);
         block(button(p.note().isEmpty()?s("+  Add plot, cultivar or sample notes","＋ 添加地块、品种或样本备注"):p.note()+s("   ·   Edit","   ·   编辑"),GREEN,MINT,
-                ()->edit(s("Record notes","记录备注"),p.note(),value->{db.note(p.id(),value);draw(true);})),14);
+                ()->editNote(p)),14);
         if(!p.state().equals("active"))block(button(s("Delete record","删除记录"),RED,WHITE,()->library.delete(Collections.singletonList(p))),10);
     }
     void showImage(Photo p,java.util.function.IntConsumer onHit) {
         if(layerRecord!=p.id()){layerRecord=p.id();layer=Profile.Pass.SPIKELETS;highlight=-1;}
         boolean profile=p.full() && p.done();
-        Profile.Pass shown=profile?layer:Profile.Pass.SPIKELETS;
+        boolean gwhs=p.options().gwhs();
+        Profile.Pass shown=profile && (!gwhs || layer==Profile.Pass.SYMPTOMS) ? layer : Profile.Pass.SPIKELETS;
         int focus=highlight;
         if(profile && focus<0) {
-            block(button(s("Layer   /   ","图层   /   ")+passName(shown)+"  ▾",GREEN,MINT,()->{
-                Profile.Pass[] passes=Profile.Pass.values();
+            String layerName=gwhs ? (shown==Profile.Pass.SYMPTOMS?s("Symptom","症状"):s("Structure","结构")) : passName(shown);
+            block(button(s("Layer   /   ","图层   /   ")+layerName+"  ▾",GREEN,MINT,()->{
+                Profile.Pass[] passes=gwhs ? new Profile.Pass[]{Profile.Pass.SPIKELETS,Profile.Pass.SYMPTOMS} : Profile.Pass.values();
                 String[] labels=new String[passes.length];
-                for(int i=0;i<passes.length;i++)labels[i]=passName(passes[i]);
+                for(int i=0;i<passes.length;i++)labels[i]=gwhs ? (i==0?s("Structure","结构"):s("Symptom","症状")) : passName(passes[i]);
                 new AlertDialog.Builder(this).setTitle(s("Inspect raw masks","查看原始掩膜")).setItems(labels,(d,i)->{
                     layer=passes[i];highlight=-1;draw(false);
                 }).show();
@@ -566,15 +591,25 @@ public class MainActivity extends Activity {
             try {
                 Bitmap bmp=BitmapFactory.decodeFile(p.file().getPath());
                 if(bmp==null) throw new IOException();
-                String raw=p.done()?Profile.read(shown.file(p.result())):null;
+                File layerFile = gwhs && shown==Profile.Pass.SYMPTOMS ? GwhsProfile.symptomFile(p.result()) : shown.file(p.result());
+                String raw=p.done() || (gwhs && layerFile.isFile()) ? Profile.read(layerFile) : null;
                 Prediction data=raw==null?null:new Prediction(raw,p.w(),p.h());
                 if(data!=null && focus>=0)data.heads.removeIf(head->head.idx()!=focus);
+                Map<Integer,Integer> anchors = new HashMap<>();
+                if (gwhs && p.done() && focus<0 && onHit!=null) {
+                    org.json.JSONArray items=new org.json.JSONObject(Profile.read(Profile.summary(p.result()))).getJSONArray("spikelets");
+                    for(int i=0;i<items.length();i++) {
+                        org.json.JSONObject item=items.getJSONObject(i);
+                        if(shown!=Profile.Pass.SYMPTOMS) anchors.put(item.getInt("idx"),item.getInt("idx"));
+                        else if(!item.isNull("symptom_idx")) anchors.put(item.getInt("symptom_idx"),item.getInt("idx"));
+                    }
+                }
                 List<String> legend=new ArrayList<>();
                 Map<Integer,Integer> palette=new HashMap<>();
                 boolean classes = !profile && p.options().spec().output() == ModelCatalog.Output.CLASSES;
                 boolean other = !p.options().spec().instances() && !classes;
                 ResultPanel result = raw != null && other ? ResultPanel.read(p.model(),raw,chinese) : null;
-                if(raw!=null && (classes || (profile && shown.model().equals("sprout2-semantic")))) {
+                if(raw!=null && (classes || (profile && !gwhs && shown.model().equals("sprout2-semantic")))) {
                     org.json.JSONArray objects=new org.json.JSONObject(raw).getJSONArray("objects");
                     for(int i=0;i<objects.length();i++) {
                         String category=objects.getJSONObject(i).optString("category",s("Mask","掩膜"));
@@ -586,8 +621,14 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(pass!=generation || isDestroyed())return;
                     Overlay overlay=new Overlay(this,bmp,masks,data,palette);
-                    overlay.showIds=(profile || onHit!=null) && shown==Profile.Pass.SPIKELETS;
-                    if(shown==Profile.Pass.SPIKELETS && focus<0)overlay.onHit=onHit;
+                    overlay.showIds=gwhs || ((profile || onHit!=null) && shown==Profile.Pass.SPIKELETS);
+                    if(gwhs && focus<0 && onHit!=null) overlay.onHit=id->{
+                        Integer anchor=anchors.get(id);
+                        if(anchor!=null)onHit.accept(anchor);
+                        else toast(shown==Profile.Pass.SYMPTOMS?s("No paired structure spikelet.","没有对应的结构小穗。"):
+                                s("This structure is excluded from the spikelet count.","此结构不计入小穗数。"));
+                    };
+                    else if(shown==Profile.Pass.SPIKELETS && focus<0)overlay.onHit=onHit;
                     if(focus>=0)overlay.focusSelection();
                     frame.addView(overlay,MATCH_PARENT,MATCH_PARENT);
                     if(data==null)return;
@@ -596,27 +637,7 @@ public class MainActivity extends Activity {
                         if (!data.warnings.isEmpty()) extra.addView(text(data.warnings,14,RED,false));
                         return;
                     }
-                    String[] names={s("Mask","掩膜"),s("Boxes","边框"),s("Score","分数")};
-                    for(int i=0;i<3;i++) {
-                        int layer=i;
-                        CheckBox check=new CheckBox(this);
-                        if((layer==0 && masks==null) || (layer==2 && data.heads.stream().noneMatch(head->head.score()!=null))) {
-                            check.setEnabled(false);
-                            check.setAlpha(0.5f);
-                        }
-                        boolean dense=onHit!=null && focus<0 && data.heads.size()>5 && !prefs.getBoolean("denseLabels",false);
-                        if(dense && layer==2)overlay.score=false;
-                        if(dense && layer==1)overlay.box=false;
-                        check.setChecked(check.isEnabled() && (!dense || layer==0));
-                        check.setText(names[i]);check.setMinHeight(dp(48));
-                        check.setOnCheckedChangeListener((v,on)->{
-                            if(layer==0)overlay.mask=on;
-                            if(layer==1)overlay.box=on;
-                            if(layer==2)overlay.score=on;
-                            overlay.invalidate();
-                        });
-                        flex(layers,check);
-                    }
+                    OverlayControls.bind(this, layers, overlay, onHit != null && focus < 0);
                     if(!legend.isEmpty()) {
                         LinearLayout key=column();round(key,DEEP,12);pad(key,12,8);
                         for(int i=0;i<legend.size();i++)key.addView(text("●  "+legend.get(i),14,Overlay.color(data.heads.get(i),palette),true));
@@ -630,6 +651,17 @@ public class MainActivity extends Activity {
             }); }
         });
     }
+    void editNote(Photo p) {
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setMinLines(2); input.setMaxLines(6);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
+        input.setText(p.note());
+        new AlertDialog.Builder(this).setTitle(s("Photo note","照片备注")).setView(input)
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(s("Save","保存"),(d,w)->{db.note(p.id(),input.getText().toString().trim());draw(true);}).show();
+    }
+
     void edit(String name,String value,java.util.function.Consumer<String> save) {
         EditText input=new EditText(this);
         input.setText(value);
@@ -650,13 +682,7 @@ public class MainActivity extends Activity {
     }
     void newProject(){editProject(true);}
     void editProject(boolean add) {
-        edit(add?s("New project","新建项目"):s("Rename project","重命名项目"),add?"":title(),v->{
-            if(v.isEmpty() || db.projects().entrySet().stream().anyMatch(e->
-                    (add || e.getKey()!=project) && displayName(e.getValue()).equalsIgnoreCase(v))){
-                toast(s("Enter a unique project name.","请输入不重复的项目名称。"));return;
-            }
-            switchTo(db.project(add?0:project,v));
-        });
+        StudyDialog.open(this,true,add?0:project,add?"":title());
     }
     void switchTo(long id) {
         review.clear();
@@ -749,17 +775,13 @@ public class MainActivity extends Activity {
         panel.addView(modelPicker.settings(models));
         gap(panel,8);
         panel.addView(text(s("Records and review","记录和结果查看"),14,GREEN,true));
+        CheckBox cameraGps=preference(panel,s("Record phone location for camera photos","记录相机拍照时的手机位置"),FieldLocation.ENABLED,false);
         CheckBox oldest=preference(panel,s("Show oldest records first","按最早记录优先排序"),"oldest",false);
         CheckBox focus=preference(panel,s("Highlight masks in previews","在缩略图突出目标掩膜"),"focus",true);
         CheckBox dense=preference(panel,s("Show boxes and scores on dense images","密集图像也显示边框和分数"),"denseLabels",false);
         gap(panel,8);panel.addView(text(s("Uploads","上传"),14,GREEN,true));
-        panel.addView(text(s("Team key  /  ","团队密钥  /  ")+(prefs.contains("secret")?s("Configured","已配置"):s("Not set","未设置")),14,INK,true));
+        TeamKeySetting key = new TeamKeySetting(this, panel, prefs.contains("secret"));
         if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),14,RED,false));
-        EditText key=new EditText(this);
-        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setSingleLine();key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        key.setHint(prefs.contains("secret")?s("Leave blank to keep current key","留空保留现有密钥"):s("Enter X-API-Key","输入 X-API-Key"));
-        panel.addView(key);
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
         if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
         gap(panel,12);panel.addView(text("WheatField  "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")",14,GRAY,false));
@@ -769,25 +791,23 @@ public class MainActivity extends Activity {
             .setNeutralButton(prefs.contains("secret")?s("Clear key","清除密钥"):null,(d,w)->{
                 try { Vault.save(this,"");draw(true); }catch(Exception e){toast(s("Could not clear the key.","无法清除密钥。"));}
             }).setPositiveButton(s("Save","保存"),null).create();
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d -> key.discard());
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            String value=key.getText().toString().trim();
+            String value=key.replacement();
             boolean changed=!value.isEmpty();
             try {
-                if(changed) {
-                    if(!value.matches("[!-~]+")) {key.setError(s("Enter only the key value.","请只输入密钥值。"));return;}
-                    Vault.save(this,value);
-                }
+                if(changed) Vault.save(this,value);
                 boolean start=auto.isChecked() && (changed || !automatic());
                 SharedPreferences.Editor edit=prefs.edit().putString("language",codes[languages.getSelectedItemPosition()])
                     .putBoolean("oldest",oldest.isChecked()).putBoolean("denseLabels",dense.isChecked())
-                    .putBoolean("focus",focus.isChecked());
+                    .putBoolean("focus",focus.isChecked()).putBoolean(FieldLocation.ENABLED,cameraGps.isChecked());
                 ModelPicker.save(prefs, edit, models);
                 edit.putBoolean("autoUpload",auto.isChecked());
                 if(tab==2 && (changed || start))edit.putBoolean("paused",true);
                 if(focus.isChecked()!=prefs.getBoolean("focus",true))review.focusMasks=focus.isChecked();
                 edit.apply();language();dialog.dismiss();
+                configureLocation(cameraGps.isChecked());
                 if(tab!=2 && start)Upload.schedule(this);
                 if(start && paused())new AlertDialog.Builder(this)
                     .setTitle(s("Queue paused","队列已暂停"))
@@ -799,7 +819,6 @@ public class MainActivity extends Activity {
         });
     }
     void export() {
-        if(db.photos(project).isEmpty()) {toast(s("This project has no photos.","此项目没有照片。"));return;}
         exportProject=project;
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WheatField-"+project+"-"+System.currentTimeMillis()+".zip");
@@ -808,10 +827,15 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
-        intake.permissionResult(code,results);
+        if(code==REQUEST_CAMERA_LOCATION) {
+            if(hasLocationPermission()) configureLocation(true);
+            else { prefs.edit().putBoolean(FieldLocation.ENABLED,false).apply();
+                toast(s("Phone location is off. You can still save photos.","手机定位已关闭，仍可保存照片。")); }
+        } else intake.permissionResult(code,results);
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(field.result(request,result,data))return;
         if(request!=ZIP) {
             intake.result(request,result,data);
             return;
@@ -819,12 +843,11 @@ public class MainActivity extends Activity {
         long target=exportProject;
         if(result==RESULT_OK && data!=null && data.getData()!=null) {
             Uri dest=data.getData();
-            List<Photo> snapshot=db.photos(target);
-            String name=db.projects().get(target);
-            toast(s("Exporting ","正在导出 ")+snapshot.size()+s(" records"," 条记录"));
+            toast(s("Exporting project…","正在导出项目…"));
             io.execute(()->{
                 try(OutputStream out=getContentResolver().openOutputStream(dest,"wt")) {
-                    Export.write(out,name,snapshot);
+                    Store.ProjectExport snapshot=db.exportSnapshot(target);
+                    Export.write(out,snapshot.name(),snapshot.photos(),snapshot.fieldDesign(),getCacheDir());
                     runOnUiThread(()->toast(s("Project ZIP exported.","项目 ZIP 已导出。")));
                 } catch(Exception e) { runOnUiThread(()->toast(s("Export failed. Check permissions and storage.","导出失败，请检查权限和存储空间。"))); }
             });

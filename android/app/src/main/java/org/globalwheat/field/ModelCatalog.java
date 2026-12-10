@@ -48,6 +48,7 @@ final class ModelCatalog {
 
     record Spec(String id, String title, Output output, String en, String zh, List<Control> controls) {
         boolean standard() { return id.equals(Gateway.SPROUT) || id.equals(Gateway.SAM) || id.equals(Gateway.WEVIS); }
+        boolean visibleByDefault() { return standard() || id.equals(GwhsProfile.STRUCTURE) || id.equals(GwhsProfile.SYMPTOM); }
         boolean external() { return id.startsWith("nano-banana-"); }
         boolean instances() { return output == Output.INSTANCES; }
         String description(boolean chinese) { return chinese ? zh : en; }
@@ -89,6 +90,11 @@ final class ModelCatalog {
         add(Gateway.SPROUT, "SPROUT 2", Output.INSTANCES, "Instance masks · up to 31", "实例掩膜 · 最多 31 个");
         add(Gateway.SAM, "SAM 3.1", Output.INSTANCES, "Masks, scores and examples", "掩膜、分数和示例");
         add(Gateway.WEVIS, "WeVisOne", Output.INSTANCES, "Masks · up to 100, no scores", "掩膜 · 最多 100 个，无分数");
+        Control gwhsThreshold = new Control("confidence_threshold", Field.DECIMAL, "0.5", 0, 1, Collections.emptyList());
+        add(GwhsProfile.STRUCTURE, "GWHS Mask2Former · Structure", Output.INSTANCES,
+                "Single ear · spikelet position, development and peduncle", "单穗 · 小穗位置、发育和穗下节", gwhsThreshold);
+        add(GwhsProfile.SYMPTOM, "GWHS Mask2Former · Symptom", Output.INSTANCES,
+                "Single ear · spikelet colour and spotting", "单穗 · 小穗颜色和斑点", gwhsThreshold);
         add("sprout2-semantic", "SPROUT 2 Semantic", Output.CLASSES, "1–9 comma-separated classes", "1–9 个类别，英文逗号分隔",
                 prompt("wheat head, wheat leaf, wheat stem"));
         add("gwfss-segformer-b4", "SegFormer B4", Output.CLASSES, "Wheat organ masks", "小麦器官掩膜");

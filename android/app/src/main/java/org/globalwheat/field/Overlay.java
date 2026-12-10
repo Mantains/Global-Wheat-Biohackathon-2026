@@ -133,8 +133,11 @@ final class Overlay extends View {
                 pen.setStyle(Paint.Style.STROKE);
                 canvas.drawRect(x,y,x+head.w(),y+head.h(),pen);
             }
-            if(score && head.score()!=null) {
-                String label=(showIds?"#"+head.idx()+" ":"")+String.format(Locale.US,"%.0f%%",head.score()*100);
+            boolean drawId = box && showIds;
+            boolean drawScore = score && head.score() != null;
+            if (drawId || drawScore) {
+                String label = drawId ? "#" + head.idx() : "";
+                if (drawScore) label += (drawId ? " " : "") + String.format(Locale.US, "%.0f%%", head.score()*100);
                 pen.setStyle(Paint.Style.FILL);
                 float bottom=Math.max(15*dp,y);
                 x=Math.max(0,Math.min(x,photo.getWidth()-pen.measureText(label)-6*dp));

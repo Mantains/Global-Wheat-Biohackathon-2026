@@ -4,6 +4,45 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.13.0 (build 21)
+
+- Create plots on the phone or import a design with per-plot photo targets. See the saved count before moving to the next plot.
+- Set experiment and session IDs, record field locations and add a photo note while cropping. Camera photos can also record a measured location.
+- Find images by experiment, session and plot in the gallery and project ZIP. Export the field design, capture times, coordinates, notes and analysis settings together.
+
+## 1.12.1 (build 20)
+
+- Select field design CSV files that Android Downloads labels as comma-separated values, including the saved sample.
+
+## 1.12.0 (build 19)
+
+- Start a single-ear full profile with GWHS Structure and Symptom. Adjust the two confidence thresholds or choose the eight-pass SPROUT recipe in Parameters.
+- Review matched, ambiguous and unmatched spikelets and export the original predictions with the match IDs and scores. Existing records keep their saved workflow.
+
+## 1.11.0 (build 18)
+
+- Choose either GWHS Mask2Former model to inspect a single ear and adjust its confidence threshold.
+- See predicted classes in object details and export their exact labels in objects.csv.
+
+## 1.10.2 (build 17)
+
+- Turn masks, boxes and scores on or off when reviewing a photo or an individual spike.
+
+## 1.10.1 (build 16)
+
+- Frame a photo and compare upload sizes with the save action always in reach.
+- Open a spike from the photo or its list and return to the same place in Review.
+
+## 1.10.0 (build 15)
+
+- Inspect the source resolution and choose a crop before saving the analysis JPEG.
+- Import the field sampling order and attach a plot number as each photo is saved.
+- Detect spikes across a photo, then inspect the spikelets detected within each spike.
+
+## 1.9.1 (build 14)
+
+- Share Settings on a projector or video call. The team key editor stays hidden from screenshots and screen sharing.
+
 ## 1.9.0 (build 13)
 
 - Choose which of the 15 reviewed gateway models appear in the model picker. Keep three familiar models as defaults. Full profile remains a separate workflow.

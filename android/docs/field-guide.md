@@ -2,14 +2,34 @@
 
 WheatField captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. See [Models and parameters](#models-and-parameters) for current upload controls.
 
+## Start a traceable collection
+
+Enter an existing experiment ID when creating the project or accept the suggestion derived from its name. Set the first session ID in the same form. Each new session accepts its own collection ID. Use Project details or Session details to enter a WGS84 reference point. A session inherits its project location until it has its own point. IDs already associated with a photo are permanent.
+
+During crop review, write a **Photo note** such as “yellow lower leaves”. **Field coordinates (optional)** overrides the assigned field position for this image. The most specific available point is used, from image, plot, session or project. **Settings → Record phone location for camera photos** enables optional foreground device positioning. Imported images use available source metadata. Missing capture times and GPS values stay empty. **Capture details** on a saved record shows the recorded identifiers, time and location sources.
+
+A new camera original in the WheatField album includes experiment, session, plot and image ID in its filename. Images acquired without a plot use `unassigned`. Repeat analyses append the record ID to the exported JPEG filename. In the ZIP, **records.csv** links each image path with its acquisition and analysis metadata. **field_design.csv** includes the project, sessions, planned plots, targets, recorded counts and coordinates even before a plot has any images. The ZIP JPEG embeds the available capture time and camera GPS in EXIF. The assigned field position is recorded in the CSV. UTC columns use ISO 8601; `source_local_time` preserves an original EXIF wall-clock time even when its offset is unknown. The CSV includes SHA-256 hashes for the available original, the normalized analysis input and the exported JPEG. See [field traceability and community practices](field-traceability.md).
+
 ## Field workflow
 
 1. Choose the project and session at the top of Capture. Use **Library → Project actions** to rename, export or delete a project. Add plot and cultivar notes by opening a record.
 2. Select **Wheat heads** for plants in a field or **Spikelets** for a close-up of one ear. Start with **SPROUT 2**. A count of 31 can mean the model reached its limit. Check the overlay before using the count.
 3. Choose **Camera** or **Gallery**. After you confirm a photo, **Camera** saves the original supplied by the camera app to **Pictures/WheatField**. **Gallery** imports do not make a second gallery copy. The [image processing](#image-processing) setting controls the separate analysis JPEG. If the album write fails, free up space and use **Retry saving originals to Gallery** on Capture. This retry never uploads photos. Android 9 requires storage permission for camera originals.
-4. Enter the team key under **Settings** when ready to upload all queued photos to api.global-wheat.com. The app encrypts it with Android Keystore. **Queue** shows the current project. Pause and resume apply across projects.
+4. In **Settings**, choose **Set team key** or **Change team key**. Enter the key on the phone, tap **Apply**, then **Save** when ready to upload all queued photos to api.global-wheat.com. The app encrypts it with Android Keystore. **Queue** shows the current project. Pause and resume apply across projects.
 5. Inspect masks, boxes and available scores. **Count spikelets** uses SPROUT 2 on an existing head photo. **Run again** creates a separate record with independent model settings. Neither changes the first result.
 6. In **Review**, choose **Wheat heads** or **Spikelets**, then **Counts** for distributions and counts by photo. Counts include repeated analyses and overlapping views. Separate repeated records before reporting plot totals.
+
+## Sampling by plot
+
+On Capture, **Create plots** sets up a walk without a CSV. Enter an optional plot ID prefix, starting number, plot count and target photos per plot. For example, prefix `B-`, starting number `009` and count `3` produce `B-009`, `B-010` and `B-011`. Preview the IDs and targets before saving. To sample without a planned walk, use Camera or Gallery directly.
+
+For an existing design, choose **Import field design → Choose CSV**. **Save sample CSV** provides a six-plot example. The UTF-8 CSV needs a unique `plot_id` or `plot_number` for each row in walking order. If both are present the ID identifies the plot and the number labels it in the field. Optional `target_images` sets a positive whole-number target for each row and defaults to one. Optional `latitude` and `longitude` specify the plot location together in WGS84 decimal degrees. Leave both blank to inherit the session or project location. Include block, replicate, treatment and variety as additional columns.
+
+The active plot shows saved photos against its target. Tap it for **Edit current plot** to adjust the target and its location, or **Choose plot** to revisit another plot. Replacing the design preserves sampling counts for plot IDs shared by both walks. A new session starts a new walk.
+
+After the camera or gallery returns, **Prepare photo** shows the oriented original size. Adjust the rectangular handles or enter pixel coordinates, select the analysis resolution, then tap **Save photo**. **Full image** resets the region. Once the target is reached, saving advances to the next unfinished plot. The walk wraps to earlier unfinished plots if needed. Clear automatic advance to take additional views in the same plot. **Skip** keeps the current plot for the next image. Android Back ends the remaining import. Only a successful capture or gallery import adds to the sampling count. Retrying, reanalyzing, moving or deleting a record leaves that acquisition history intact.
+
+For multi-spike photos, choose **Count spikelets per spike** on Capture or on a completed record. Open **Review → Spikelets per spike**, select the photo, then tap a spike to inspect its spikelets. The ZIP includes `spikes.csv`, `spikelet_instances.csv` and the raw parent and child responses under `spike-runs/`. Join on record and spike ID. Each spikelet box has crop-local and analysis-photo coordinates. The source rectangle and dimensions in records.csv relate the analysis JPEG to the original. See the [product design and analysis contract](field-sampling.md).
 
 ## Image processing
 
@@ -20,7 +40,7 @@ On **Capture**, tap **Image processing** above Camera and Gallery. New single-mo
 | Fast | 1008 px | 93 |
 | High resolution | 1536, 2048, 2560 or 3072 px | 80, 85, 90, 93, 95 or 100 |
 
-Both modes correct orientation, preserve aspect ratio, avoid upscaling and encode an sRGB JPEG. A 3.8 megapixel ceiling limits memory use. For example, 5568 × 3712 becomes 1008 × 672 in Fast and approximately 2386 × 1592 at the 3072 setting. The details page shows actual dimensions. Higher quality increases upload size and cannot recover lost details. SAM input size is a separate model parameter. Each request sends the whole analysis copy.
+Both modes correct orientation, preserve aspect ratio, avoid upscaling and encode an sRGB JPEG. A 3.8 megapixel ceiling limits memory use. For example, 5568 × 3712 becomes 1008 × 672 in Fast and approximately 2386 × 1592 at the 3072 setting. The details page shows actual dimensions. Higher quality increases upload size and cannot recover lost details. SAM input size is a separate model parameter. Single-model and Full profile requests send the analysis copy. The per-spike workflow sends an additional crop for each detected spike.
 
 - **Change queued photos.** Open a record or check multiple rows, then tap **Image processing**. Select only editable photos with linked originals. Changing the image preserves model settings and rescales SAM examples. Changes to an existing queue do not schedule an upload. Turn off automatic uploads before capture to allow time for editing.
 - **Run again.** For a completed record, choose another run, then keep the saved JPEG or select a new image setting. Full profile also offers a choice when all sources are linked. The original result stays intact. A model-only edit or a Count spikelets shortcut reuses the saved analysis copy.
@@ -41,7 +61,7 @@ Check a record directly in **Capture** or **Library**, or long-press its row. Ta
 
 Checkboxes indicate selection only. Analyzed rows show the count, including zero, and the time. Tap a record for the full timestamp. New analyses show their completion time. **Result saved** on older records uses the result file timestamp when available. The project ZIP includes session ID, session name and completion time in UTC in records.csv. Missing completion times stay blank.
 
-**Settings** is available from every screen. English is the default. Choose Simplified Chinese or follow the system language (Chinese for zh locales, English otherwise). Project names, notes, API prompts and raw results retain their original text. You can also change the record order, mask highlighting and dense overlay labels. Changing display settings never queues analysis.
+**Settings** is available from every screen. English is the default. Choose Simplified Chinese or follow the system language (Chinese for zh locales, English otherwise). Project names, notes, API prompts and raw results retain their original text. You can also change the record order, mask highlighting and dense overlay labels. Changing display settings never queues analysis. You can show Settings during screen sharing. Only the team key editor is hidden. Close it on the phone to return to the shared settings.
 
 **Auto-upload** in Settings controls automatic uploads across all projects. Turn it off and save to keep new photos local. An in-flight request may finish. In **Queue**, **Upload once** schedules only the current project’s pending records at the time of the tap. It leaves Auto-upload off. **Pause all** temporarily blocks both modes. Resume does not switch on automatic uploads. Enabling Auto-upload or changing the key in Review requires a manual resume in Queue.
 
@@ -49,7 +69,15 @@ Checkboxes indicate selection only. Analyzed rows show the count, including zero
 
 On **Capture**, choose **Full profile**, then use Camera or Gallery. On a saved photo, tap **Run full profile** to keep the first result and create a separate analysis. In **Capture** or **Library**, check records and choose **Profile** to queue the eligible subset. Older images cannot regain original detail. For close-ups, import full-resolution originals where possible.
 
-Each photo makes eight sequential requests to the team gateway. The queue saves each successful JSON response before the next request. Retry resumes at the first missing pass. Pausing takes effect between requests. A completed profile needs all eight responses, including valid empty responses. The raw layers can be viewed offline.
+**GWHS Mask2Former** is the default recipe for new Full profiles. On a fresh install Capture opens in Full profile. Choose **Parameters** to set separate Structure and Symptom confidence thresholds (0–1, both initially 0.5), or select the SPROUT 2 recipe. Single model runs either head independently. **Spikelets per spike** still uses a whole-photo SPROUT head pass followed by a SPROUT spikelet pass on each crop.
+
+GWHS sends the same prepared JPEG twice and saves each raw response. A retry reuses completed passes. The structure spikelet detections define the count; peduncles and unknown structure classes are reported separately. Each spikelet can receive at most one symptom detection. Both masks must select each other as their unique best intersection over union (IoU), with IoU at least 0.30. A tie or contested match is ambiguous. A missing or low-overlap result is unmatched. Raw duplicates remain available. **Review → Spikelets → Traits** shows structure and symptom appearance with the structure spikelet count as the denominator, and separates GWHS profiles from SPROUT profiles. Tap a spikelet for both model scores and the match IoU. Symptom appearance describes the colour or spotting predicted by the model.
+
+The ZIP contains both raw passes under **profiles/{id}/**, a versioned **summary.json**, and **gwhs_spikelets.csv** with class names, source IDs, scores, match status and IoU. Join those rows to **records.csv** using the photo ID. The raw structure detections in **objects.csv** include peduncles; the GWHS spikelet table excludes them. An interrupted analysis exports the passes already saved. Saved and queued profiles keep their original recipe; reruns create new records.
+
+### SPROUT 2 eight-pass recipe
+
+Each SPROUT profile makes eight sequential requests to the team gateway. The queue saves each successful JSON response before the next request. Retry resumes at the first missing pass. Pausing takes effect between requests. A completed profile needs all eight responses, including valid empty responses. The raw layers can be viewed offline.
 
 | Layer | SPROUT 2 pass | Use |
 | --- | --- | --- |
@@ -71,21 +99,21 @@ Review reads the on-device database, JPEGs and result files. Navigation does not
 3. On a photo, switch between **Image**, **Heads** or **Spikelets**, and **Traits** when available. Choose **Layer** for stored profile masks. Dense overlays start with boxes and score labels hidden. Toggle them independently.
 4. Tap a detection in the image or list to open its location and measurements. **Previous** and **Next** move between detections. The heading uses the original detection ID, while the position counter shows the browsing order. Back returns to the previous level and preserves the list position.
 
-Each detection row draws its bounding box directly from a shared, in-memory copy of the saved photo. Review creates no thumbnail files or disk cache. By default, **Focus mask** dims the surrounding pixels when a mask is available. Full profiles show health, development, symptoms, black spots and experimental tip overlap together. Tip overlap measures the fraction of the instance covered by the terminal mask. It cannot confirm tip identity. Count-only rows show the available model labels and measurements.
+Each detection row draws its bounding box directly from a shared, in-memory copy of the saved photo. Review creates no thumbnail files or disk cache. By default, **Focus mask** dims the surrounding pixels when a mask is available. SPROUT profiles show health, development, symptoms, black spots and experimental tip overlap together. Tip overlap measures the fraction of the instance covered by the terminal mask. It cannot confirm tip identity. Count-only rows show the available model labels and measurements.
 
-For each of four traits the app intersects an instance mask with every class mask from the corresponding pass. A class gets the label only when it covers more than half of the instance area. Ties, weak coverage or missing masks yield **Unassigned**. The two symptom tasks are independent and can disagree. Health and symptom classes describe visible appearance and cannot establish the cause of stress.
+For each of the four SPROUT traits the app intersects an instance mask with every class mask from the corresponding pass. A class gets the label only when it covers more than half of the instance area. Ties, weak coverage or missing masks yield **Unassigned**. The two symptom tasks are independent and can disagree. Health and symptom classes describe visible appearance and cannot establish the cause of stress.
 
 ### Compare profiles
 
-**Review → Spikelets → Traits** starts with all completed profiles for this target. Check rows in **Photos** to include any subset. The charts pool spikelets across selected records, including unassigned observations in the denominator. Photo counts include completed profiles with zero detections. Repeat analyses contribute separately. Area uses pixels of the stored JPEG, so compare sizes only with consistent framing and resolution. A 31-instance result can be truncated.
+**Review → Spikelets → Traits** starts with all completed profiles for this target. Check rows in **Photos** to include any subset. The charts pool spikelets across selected records, including unassigned observations in the denominator. Photo counts include completed profiles with zero detections. Repeat analyses contribute separately. Area uses pixels of the stored JPEG, so compare sizes only with consistent framing and resolution. A SPROUT result at 31 instances or a GWHS pass at 100 can be truncated.
 
-The project ZIP adds **spikelets.csv** with one row per instance, box dimensions, area, width/height ratio, score, trait labels and individual coverage fractions. Join to records.csv on photo_id = id. **profiles/{id}/** contains raw JSON for each pass, including compressed masks and boxes, and a summary.json with prompts and local results. Incomplete runs export available passes without adding observations to the review distributions. The ZIP always exports the project, even when Review is filtered.
+For SPROUT profiles the project ZIP adds **spikelets.csv** with one row per instance, box dimensions, area, width/height ratio, score, trait labels and individual coverage fractions. Join to records.csv on photo_id = id. **profiles/{id}/** contains raw JSON for each pass, including compressed masks and boxes, and a summary.json with prompts and local results. Incomplete runs export available passes without adding observations to the review distributions. The ZIP always exports the project, even when Review is filtered.
 
 ## Models and parameters
 
-Open **Settings → Models on Capture**. Check the models you want to use, tap **Apply**, then **Save** in Settings. Keep at least one. **Defaults** restores SPROUT 2, SAM 3.1 and WeVisOne. Hiding a model removes it from pickers. Saved records, parameters and pending uploads stay intact. If you hide the selected model, Capture selects the first enabled model in catalog order. Full profile remains a separate eight-request workflow.
+Open **Settings → Models on Capture**. Check the models you want to use, tap **Apply**, then **Save** in Settings. Keep at least one. **Defaults** restores both GWHS heads, SPROUT 2, SAM 3.1 and WeVisOne. GWHS Structure is the initial single model. Hiding a model removes it from pickers. Saved records, parameters and pending uploads stay intact. If you hide the selected model, Capture uses GWHS Structure when enabled, or the first enabled model. Full profile uses its own saved recipe.
 
-The app includes the 15 IDs listed by the gateway on 2026-12-08. This is a local catalog. Visibility does not guarantee current server capacity. [Gateway model documentation](https://docs.global-wheat.com/models/) describes each model family. This app uses the photo upload endpoint.
+The app includes 17 reviewed model IDs as of 2026-12-10. This is a local catalog. Visibility does not guarantee current server capacity. [Gateway model documentation](https://docs.global-wheat.com/models/) describes each model family. This app uses the photo upload endpoint.
 
 | Capture model | Controls | Limits |
 | --- | --- | --- |
@@ -93,6 +121,8 @@ The app includes the 15 IDs listed by the gateway on 2026-12-08. This is a local
 | SAM 3.1 | Prompt, threshold, input size, optional example boxes and points on reruns | Default app threshold 0.31, size 1008 px. |
 | WeVisOne | Prompt, maximum instances | Default 64, range 1–100. No scores. |
 | SPROUT 2 Semantic | Comma-separated English classes | 1–9 categories. Class masks do not count individual plants. |
+| GWHS Mask2Former · Structure | Confidence threshold, 0–1 (default 0.5) | Single-ear instance masks for spikelet position, development and the peduncle. The total includes detected peduncles. |
+| GWHS Mask2Former · Symptom | Confidence threshold, 0–1 (default 0.5) | Single-ear instance masks for five spikelet colour and spotting classes. |
 | SegFormer B4 and SPROUT-L GWFSS | Fixed | Wheat organ masks. |
 | TasselNetV4 | Example boxes on each photo | Estimated count, including fractions. Raw density and points are retained when returned. |
 | YOLO26 and YOLO26 Seg | Confidence, 640 / 1024 / 1280 px | COCO objects, with masks for Seg. |
@@ -100,11 +130,13 @@ The app includes the 15 IDs listed by the gateway on 2026-12-08. This is a local
 | InternVL-U | Prompt, output mode and image size | Text answers or edits of the uploaded image. |
 | Nano Banana 2.1, 2 and Pro | Prompt, aspect ratio and model-specific output size | Uploaded image edits use Google Vertex AI through the gateway. Use only approved images. |
 
+For **GWHS Mask2Former**, frame one ear, choose either model on Capture and use **Parameters** to set the threshold. In Review, open an object to see its predicted class. The same label is in the `category` column of `objects.csv`. Each model runs separately. [Gateway model guide](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway/blob/main/docs/content/models/gwhs-mask2former.md)
+
 For **TasselNetV4**, capture first, then open **Edit parameters** for each record marked **Needs input**. Enter examples such as `[[12,20,30,40,1]]` in saved JPEG pixels. Each example must enclose one object and use label 1. Save and start the waiting jobs from Queue if needed. No example is copied across different photos. See the [exemplar format](https://docs.global-wheat.com/models/tasselnetv4/).
 
 Review shows estimates, text, edited images and feature summaries separately from instance-count distributions. Export keeps the full reply for each completed record. The estimated_count column retains fractional counts. The instances column is blank for non-instance models.
 
-Tap the model name on Capture to switch models. **Parameters** opens the editable controls directly and saves numeric settings per model. For Full profile, tap **8 requests / photo** to inspect its fixed prompts. The three default models share a target. Other models remember their own controls. These controls set defaults for future captures.
+Tap the model name on Capture to switch models. **Parameters** opens the editable controls directly and saves numeric settings per model. For Full profile, tap **Parameters** to choose its recipe. SPROUT 2, SAM 3.1 and WeVisOne share a target. Other models remember their own controls. These controls set defaults for future captures.
 
 On **Capture**, tap **Edit parameters** under a queued or failed record to change its model, target and model settings in place before upload. For example, replace `mouse` with `laptop` and tap **Save**. Check multiple rows and tap **Edit parameters · N** to apply one configuration to the eligible photos. Each SAM photo keeps its own example coordinates during bulk SAM edits. Switching away from SAM removes its examples. Active records and records with saved results (including partial profiles) are protected. Use **Run again** for a separate analysis of a completed record.
 
@@ -114,6 +146,6 @@ Example coordinates use the saved JPEG, with origin at the top left. Use one JSO
 
 ## Export and privacy
 
-**Library → Project actions → Export project** includes project records in records.csv, instance coordinates and scores in objects.csv, and photos/{id}.jpg with the matching raw result JSON when available. The target and parameters_json columns identify each analysis. Version 1.1 uses instances in place of the earlier heads column. Boxes use [x,y,width,height]. COCO RLE size is [height,width] and runs traverse columns.
+**Library → Project actions → Export project** includes project records in records.csv, instance coordinates and scores in objects.csv, and a named JPEG for each analysis. Use the exact paths in the image_path and raw_result_path columns to find the image and saved prediction in the ZIP. The target and parameters_json columns identify each analysis. Version 1.1 uses instances in place of the earlier heads column. Boxes use [x,y,width,height]. COCO RLE size is [height,width] and runs traverse columns.
 
 Gallery originals can contain location metadata and may sync through your gallery backup settings. They survive app record deletion and are separate from ZIP exports, which contain the analysis copies. Only upload photographs approved for sharing. Export before uninstalling or clearing app data. Neither the APK nor the exports contain the team key.

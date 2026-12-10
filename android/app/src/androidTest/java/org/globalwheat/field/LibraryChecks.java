@@ -9,9 +9,12 @@ import java.util.*;
 /** Framework-only checks, using a private in-memory database and nonexistent UUID file names. */
 public class LibraryChecks extends Instrumentation {
     private boolean testGallery;
+    private boolean testSettings, uiEvidence;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         testGallery=args!=null && "true".equals(args.getString("gallery"));
+        testSettings=args!=null && "true".equals(args.getString("settings"));
+        uiEvidence=args!=null && "true".equals(args.getString("uiEvidence"));
         start();
     }
     @Override public void onStart() {
@@ -19,9 +22,17 @@ public class LibraryChecks extends Instrumentation {
         try {
             verify(getTargetContext());
             report.putString("library","passed");
+            TraceChecks.verify(getTargetContext());
+            report.putString("trace","passed");
+            FieldSamplingChecks.verify(getTargetContext());
+            report.putString("fieldSampling","passed");
             if(testGallery) {
                 GalleryChecks.verify(getTargetContext());
                 report.putString("gallery","passed");
+            }
+            if(testSettings) {
+                SettingsMirrorChecks.verify(this,uiEvidence);
+                report.putString("settings","passed");
             }
             finish(-1,report);
         }
@@ -44,6 +55,30 @@ public class LibraryChecks extends Instrumentation {
                 check(row.getString(5).isEmpty() && row.getString(6).isEmpty());
                 check(row.isNull(7) && row.isNull(8) && !row.moveToNext());
             }
+            // Simulate the published 1.9 database before the next field collection.
+            old.execSQL("CREATE TABLE sessions(id INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER NOT NULL, name TEXT NOT NULL)");
+            old.execSQL("INSERT INTO sessions VALUES (3,2,'Morning')");
+            helper.onUpgrade(old, 4, 5);
+            try (android.database.Cursor row = old.rawQuery(
+                    "SELECT COALESCE(capture_id,id),session,analyzed,heads,note FROM photos WHERE id=4", null)) {
+                check(row.moveToFirst() && row.getLong(0) == 4 && row.getLong(1) == 3);
+                check(row.getLong(2) == 200 && row.getInt(3) == 7 && row.getString(4).equals("plot"));
+            }
+            old.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL)");
+            old.execSQL("INSERT INTO projects VALUES(2,'Trial')");
+            old.execSQL("INSERT INTO photos(id,project,stamp,file,w,h,session,capture_id) VALUES(9,2,500,'repeat.jpg',800,600,3,4)");
+            helper.onUpgrade(old,5,6);
+            try (android.database.Cursor row = old.rawQuery("SELECT context FROM capture_traces WHERE capture=4",null)) {
+                check(row.moveToFirst());
+                CaptureTrace migrated=CaptureTrace.read(row.getString(0));
+                check(migrated.imageId().length()==36 && !migrated.projectId().isEmpty() && !migrated.sessionId().isEmpty());
+                check(migrated.site()==null && migrated.metadata().capturedAt()==0 && migrated.metadata().latitude()==null);
+                check(migrated.origin().equals("legacy_at_upgrade") && !row.moveToNext());
+                old.delete("photos","id=4",null);
+                check(android.database.DatabaseUtils.queryNumEntries(old,"capture_traces")==1);
+                old.delete("photos","id=9",null);
+                check(android.database.DatabaseUtils.queryNumEntries(old,"capture_traces")==0);
+            }
         }
     }
 
@@ -56,7 +91,7 @@ public class LibraryChecks extends Instrumentation {
             long other=db.sessions(project).keySet().iterator().next();
             for(int i=0;i<3;i++)db.getWritableDatabase().execSQL(
                     "INSERT INTO photos(project,session,file,w,h,stamp,model,params) VALUES(1,?,?,40,60,10,?,?)",
-                    new Object[]{first,"test-"+UUID.randomUUID(),Gateway.SPROUT,i==0?Parameters.profile().json():"{}"});
+                    new Object[]{first,"test-"+UUID.randomUUID(),Gateway.SPROUT,i==0?Parameters.legacyProfile().json():"{}"});
             List<Store.Photo> targets = Arrays.asList(db.find(2), db.find(3));
             Parameters count = Parameters.defaults("tasselnetv4");
             check(db.updateParameters(targets, count));
@@ -125,7 +160,8 @@ public class LibraryChecks extends Instrumentation {
         String scratch="test-"+UUID.randomUUID();
         try {
             android.content.SharedPreferences prefs=c.getSharedPreferences(scratch,Context.MODE_PRIVATE);
-            check(ModelPicker.visible(prefs).size() == 3);
+            check(ModelPicker.visible(prefs).size() == 5);
+            check(ModelPicker.selected(prefs,ModelPicker.visible(prefs)).equals(GwhsProfile.STRUCTURE));
             Set<String> selected = new LinkedHashSet<>(Collections.singleton("sprout-l-gwfss"));
             SharedPreferences.Editor editor = prefs.edit();
             ModelPicker.save(prefs, editor, selected);

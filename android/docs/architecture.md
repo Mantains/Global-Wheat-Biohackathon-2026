@@ -13,8 +13,8 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 | Local records | Store | Maintain SQLite links and serialize claims and batch mutations. |
 | Network and secrets | Upload, Gateway, Vault | Check policy before work, scope manual IDs, encrypt the team key and handle retries. |
 | Model catalog | ModelCatalog, ModelPicker, CatalogForm | Restrict destinations to known IDs, stage visibility changes, render and validate controls. |
-| Model contract | Parameters, Prediction, Profile, ResultSummary, ResultPanel | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |
-| Review | Review, Overlay, Distribution, DetectionList, CropData, CropView | Read saved results, aggregate only the chosen scope and crop in memory. |
+| Model contract | Parameters, Prediction, Profile, GwhsProfile, ProfileSettings, ResultSummary, ResultPanel | Validate per-model settings, parse normalized-image coordinates and persist multi-pass results. |
+| Review | Review, Overlay, Distribution, GwhsTraits, DetectionList, CropData, CropView | Read saved results, aggregate only the chosen scope and crop in memory. |
 | Export | Export | Package photos, available raw results and CSV rows with matching record IDs. |
 
 ## State and recovery
@@ -22,6 +22,8 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 A new photo starts in `waiting` or `input` when required examples are absent. Worker claims exclude `input`. Completing the inputs moves the record to `waiting` without creating a job. A worker claims it as `active`. Success produces `done`. Recoverable interruptions can return it to `waiting`. A terminal failure becomes `failed` until the user retries. Check both queue state and existing result files before editing. A partial profile can already have results while waiting. A completed rerun gets a separate record.
 
 SQLite transactions protect metadata. Filesystem writes have a separate failure boundary. When changing persistence, test interruptions between the file write and state update, and verify that retries recognize completed passes. Keep coordinates tied to the stored JPEG, including after orientation correction. Never transfer one photo's example coordinates to another.
+
+The GWHS full profile stores `workflow=gwhs-single-ear-v1` with the structure model and snapshots both confidence thresholds in the record. A plain structure request remains a single call. Legacy SPROUT records with `full_profile=true` retain the eight-pass contract. No database migration or result-file rewrite is required. Use this build or later to review GWHS profiles; an earlier app does not understand the new recipe. Structure and Symptom use independent instance IDs and the same JPEG coordinates. Review reads the versioned local summary. Deleting a record removes its raw sidecars and summary.
 
 ## Where to add tests
 
@@ -43,3 +45,9 @@ A downgrade to an app that expects schema 3 cannot open schema 4. Recover with a
 Check the authenticated directory and the provider documentation first. Do not copy deployment details, credentials or user photos into the repository. Add a reviewed ID, two display descriptions, an output kind and validated controls to ModelCatalog. The HTTPS destination stays fixed in Gateway. Never accept a caller-supplied host or forward the team token to another domain.
 
 Add request serialization and synthetic response tests to ModelCatalogTest. For a new output type, define its local view, unit of measurement, upload checks and export fields. Only instance results enter object-count distributions. Confirm that hiding the model still allows old records to load. Update the field guide and use the review checklist before enabling a model by default.
+
+### Field traceability in schema 6
+
+Each capture owns one immutable acquisition snapshot. Repeated analyses keep the capture reference. Moving a record changes its current filing location and preserves its acquisition context. Schema 6 assigns external IDs to existing projects, sessions and captures; historical acquisition details that cannot be reconstructed stay unknown. A downgraded binary cannot open schema 6. Retain the database and use a forward build signed with the same key for recovery.
+
+Plot progress counts successful acquisitions within the SQLite transaction that saves the record. Normalized analysis images and camera originals link by capture ID. GPS measurements, time sources and manually assigned field coordinates are stored separately. See [field traceability](field-traceability.md).

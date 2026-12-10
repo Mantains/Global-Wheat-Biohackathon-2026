@@ -7,7 +7,7 @@ import static org.junit.Assert.*;
 
 public class ModelCatalogTest {
     @Test public void reviewedIdsRoundTripAndCannotChangeTheDestination() throws Exception {
-        assertEquals(15, ModelCatalog.all().size());
+        assertEquals(17, ModelCatalog.all().size());
         int standard = 0;
         for (ModelCatalog.Spec spec : ModelCatalog.all()) {
             if (spec.standard()) standard++;
@@ -21,6 +21,19 @@ public class ModelCatalogTest {
         assertEquals(3, standard);
         assertThrows(IllegalArgumentException.class, () -> Parameters.defaults("https://example.com"));
         assertEquals("", Parameters.read("gwfss-segformer-b4","{\"prompt\":\"ignored\"}").query());
+    }
+
+    @Test public void gwhsHeadsUseOnlyTheirConfidenceThreshold() throws Exception {
+        for (String id : List.of("gwhs-mask2former-structure", "gwhs-mask2former-symptom")) {
+            Parameters defaults = Parameters.defaults(id);
+            assertTrue(defaults.spec().instances());
+            assertFalse(defaults.needsInput());
+            assertEquals("https://api.global-wheat.com/models/" + id + "/predict/upload?confidence_threshold=0.5",
+                    Gateway.endpoint(defaults).toString());
+            assertEquals("confidence_threshold=0.7", Parameters.read(id,
+                    "{\"prompt\":\"ignored\",\"confidence_threshold\":0.7}").query());
+            assertThrows(IllegalArgumentException.class, () -> Parameters.read(id,"{\"confidence_threshold\":1.1}"));
+        }
     }
 
     @Test public void limitsAndScopedParameters() {

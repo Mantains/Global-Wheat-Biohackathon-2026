@@ -41,17 +41,26 @@ final class Profile {
             pass.file(base).delete();
             new File(pass.file(base)+".tmp").delete();
         }
+        File symptom = GwhsProfile.symptomFile(base);
+        symptom.delete();
+        new File(symptom + ".tmp").delete();
         summary(base).delete();
         new File(summary(base)+".tmp").delete();
     }
     interface Request { String fetch(Pass pass) throws IOException; }
     static void completePass(Pass pass,File base,int width,int height,Request request)
             throws IOException,JSONException {
-        File file=pass.file(base);
-        if(file.isFile())return;
-        String raw=request.fetch(pass);
-        Prediction prediction=new Prediction(raw,width,height);
-        if(!pass.model().equals(prediction.model))throw new JSONException("Unexpected model");
+        completePass(pass.model(), pass.file(base), width, height, () -> request.fetch(pass));
+    }
+
+    interface Fetch { String fetch() throws IOException; }
+
+    static void completePass(String model, File file, int width, int height, Fetch request)
+            throws IOException, JSONException {
+        if (file.isFile()) return;
+        String raw = request.fetch();
+        Prediction prediction = new Prediction(raw,width,height);
+        if (!model.equals(prediction.model)) throw new JSONException("Unexpected model");
         write(file,raw);
     }
     static String read(File file) throws IOException {

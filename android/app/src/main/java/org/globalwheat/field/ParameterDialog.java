@@ -32,9 +32,11 @@ final class ParameterDialog {
         editing=!items.isEmpty();batch=items.size()>1;
         single=batch?null:editing?items.get(0):repeat;
     }
+    private Parameters profileDraft;
     private String s(String en,String zh){return a.s(en,zh);}
     void show(String initial,int skipped) {
         Parameters first=editing?items.get(0).options():repeat==null?a.current(initial):repeat.options();
+        profileDraft = editing && first.full ? first : ProfileSettings.preferred(a.prefs);
         original=first.prompt;
         boolean mixed=batch && items.stream().anyMatch(p->!p.options().prompt.equals(first.prompt));
         if(mixed)original="";
@@ -102,6 +104,14 @@ final class ParameterDialog {
         error.setText("");fields.removeAllViews();
         ModelCatalog.Spec spec = ModelCatalog.get(id);
         target.setVisibility(full || !spec.standard() ? View.GONE : View.VISIBLE);
+        if (full) {
+            TextView recipe = a.button(ProfileSettings.label(a,profileDraft)+"  ▾",GREEN,MINT,()->{});
+            recipe.setOnClickListener(v -> ProfileSettings.choose(a,profileDraft,value -> {
+                profileDraft=value;recipe.setText(ProfileSettings.label(a,value)+"  ▾");
+            }));
+            fields.addView(recipe);
+            return;
+        }
         if (!spec.standard()) {
             CatalogForm form = forms.computeIfAbsent(id, key -> {
                 Parameters initial = a.current(key);
@@ -110,11 +120,6 @@ final class ParameterDialog {
                 return new CatalogForm(a, spec, initial, single);
             });
             fields.addView(form.panel);
-            return;
-        }
-        if(full) {
-            a.gap(fields,12);
-            fields.addView(a.text(s("8 fixed SPROUT 2 requests per image. No custom target.","每张图片使用 8 次固定的 SPROUT 2 请求，不支持自定义目标。"),14,GRAY,false));
             return;
         }
         targetLabel.setText(String.format(Locale.ROOT,s("Target in English  ·  %d characters","英文目标  ·  %d 个字符"),
@@ -150,7 +155,7 @@ final class ParameterDialog {
     }
     private void reset() {
         error.setText("");
-        if(full)return;
+        if(full){profileDraft=Parameters.profile();select(id,true);return;}
         if(forms.containsKey(id)) { forms.get(id).reset();return; }
         prompt.setText(original);
         Parameters defaults=Parameters.defaults(id);
@@ -161,7 +166,7 @@ final class ParameterDialog {
         } else if(Gateway.WEVIS.equals(id))numbers.get(id).setText(String.format(Locale.ROOT,"%d",defaults.limit));
     }
     private Parameters read() {
-        if(full)return Parameters.profile();
+        if(full)return profileDraft;
         if(forms.containsKey(id))return forms.get(id).read();
         boolean sam=Gateway.SAM.equals(id),wevis=Gateway.WEVIS.equals(id);
         String number=numbers.containsKey(id)?numbers.get(id).getText().toString():"";

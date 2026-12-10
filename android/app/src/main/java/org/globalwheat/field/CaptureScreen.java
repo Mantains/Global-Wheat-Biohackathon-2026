@@ -15,40 +15,49 @@ final class CaptureScreen {
     CaptureScreen(MainActivity activity) { a=activity; }
     private String s(String en,String zh) { return a.s(en,zh); }
 
+    private boolean fullSelected() {
+        return a.prefs.getBoolean("full", !a.prefs.contains("model"));
+    }
+    Parameters request() {
+        if (a.prefs.getBoolean("perSpike",false)) return Parameters.spikeWorkflow();
+        return fullSelected() ? ProfileSettings.preferred(a.prefs) : a.current(a.model());
+    }
     void render() {
-        LinearLayout targets=a.row();a.round(targets,PAPER,12);a.pad(targets,3,3);
-        boolean full=a.prefs.getBoolean("full",false);
+        a.field.render();
+        LinearLayout modes=a.column();a.round(modes,PAPER,12);a.pad(modes,3,3);
+        LinearLayout targets=a.row();modes.addView(targets);
+        boolean full=fullSelected();
+        boolean perSpike=a.prefs.getBoolean("perSpike",false);
         String selected=full?"full":a.current(a.model()).group();
-        String[] options={"wheat head","wheat spikelet","full"};
-        String[] labels={s("Wheat heads","麦穗"),s("Spikelets","小穗"),s("Full profile","综合分析")};
+        String[] options={"wheat head","wheat spikelet","full","perSpike"};
+        String[] labels={s("Wheat heads","麦穗"),s("Spikelets","小穗"),s("Full profile","综合分析"),s("Spikelets per spike","逐穗小穗计数")};
         if (!ModelCatalog.get(a.model()).standard()) {
             selected = full ? "full" : "single";
-            options = new String[]{"single", "full"};
-            labels = new String[]{s("Single model","单模型"), s("Full profile","综合分析")};
+            options = new String[]{"single", "full","perSpike"};
+            labels = new String[]{s("Single model","单模型"), s("Full profile","综合分析"),s("Spikelets per spike","逐穗小穗计数")};
         }
         for(int i=0;i<options.length;i++) {
             String target=options[i];
-            boolean active=target.equals(selected);
-            if(i>0)a.gap(targets,3);
+            boolean active=perSpike ? target.equals("perSpike") : target.equals(selected);
+            if(i==2){a.gap(modes,3);targets=a.row();modes.addView(targets);}
+            if(i%2==1)a.gap(targets,3);
             TextView choice=a.button(labels[i],active?GREEN:INK,active?MINT:PAPER,()->{
-                SharedPreferences.Editor edit=a.prefs.edit().putBoolean("full",target.equals("full"));
+                SharedPreferences.Editor edit=a.prefs.edit().putBoolean("perSpike",target.equals("perSpike")).putBoolean("full",target.equals("full"));
                 if(target.startsWith("wheat "))edit.putString("target",target);
                 edit.apply();a.draw(true);
             });
             a.mark(choice,active);a.pad(choice,3,6);a.flex(targets,choice);
         }
-        a.block(targets,10);
+        a.block(modes,10);
         LinearLayout models=a.row();
-        if(full) {
-            a.flex(models,a.text("SPROUT 2",15,INK,true));
-            TextView prompts=a.button(s("8 requests / photo  ›","每张 8 次请求  ›"),GREEN,WHITE,()->{
-                StringBuilder info=new StringBuilder(s("One ear per photo. These eight prompts are fixed. Choose a single target to edit parameters.","每张照片拍摄一个麦穗。以下八组提示词固定，选择单个目标即可编辑参数。"));
-                for(Profile.Pass pass:Profile.Pass.values())info.append("\n\n").append(a.passName(pass)).append("  ·  ").append(pass.model()).append("\n").append(pass.prompt());
-                new AlertDialog.Builder(a).setTitle(s("Full profile","综合分析")).setMessage(info)
-                        .setPositiveButton(s("Close","关闭"),null).show();
-            });
-            prompts.setContentDescription(s("View eight fixed prompts per photo","查看每张照片的八组固定提示词"));
-            models.addView(prompts);
+        if(perSpike) {
+            a.flex(models,a.text(s("SPROUT 2 · Detect spikes, then count spikelets in each spike.",
+                    "SPROUT 2 · 先检测麦穗，再逐穗检测小穗。"),15,INK,true));
+        } else if(full) {
+            Parameters recipe = ProfileSettings.preferred(a.prefs);
+            a.flex(models,a.text(ProfileSettings.label(a,recipe),15,INK,true));
+            models.addView(a.button(s("Parameters","参数"),GREEN,WHITE,()->
+                    ProfileSettings.choose(a,recipe,value->{ProfileSettings.save(a.prefs,value);a.draw(true);})));
         } else {
             TextView modelPicker=a.button(Parameters.title(a.model())+"  ▾",INK,WHITE,()->a.choose(null));
             modelPicker.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(modelPicker,0,4);
@@ -57,7 +66,8 @@ final class CaptureScreen {
             models.addView(a.button(s("Parameters","参数"),GREEN,WHITE,()->a.configure(a.model(),null)));
         }
         a.block(models,4);
-        if (!full) {
+        if (full && !perSpike) a.block(a.text(s("Frame one ear per photo.","每张照片拍摄一个麦穗。"),14,GRAY,false),0);
+        if (!full && !perSpike) {
             Parameters current = a.current(a.model());
             String summary = current.summary();
             if (current.spec().controls().isEmpty() && !current.spec().standard())
@@ -68,9 +78,9 @@ final class CaptureScreen {
             if (current.spec().external()) summary = s("Google Vertex AI · ", "Google Vertex AI · ") + summary;
             a.block(a.text(summary,14,GRAY,false),0);
         }
-        ImageSettings settings = ImagePreferences.read(a.prefs, full);
+        ImageSettings settings = ImagePreferences.read(a.prefs, full || perSpike);
         TextView processing = a.button(s("Image processing", "图像处理") + "   ·   " +
-                a.processing.label(settings) + "  ›", GREEN, WHITE, () -> a.processing.capture(full));
+                a.processing.label(settings) + "  ›", GREEN, WHITE, () -> a.processing.capture(full || perSpike));
         processing.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         a.pad(processing, 0, 4);
         a.block(processing, 2);

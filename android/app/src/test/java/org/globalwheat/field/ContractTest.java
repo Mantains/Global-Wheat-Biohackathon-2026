@@ -29,7 +29,7 @@ public class ContractTest {
         assertNull(head.mask());
     }
     static final String JSON="{\"model\":\"sprout2-instance\",\"objects\":[{\"idx\":0,\"bbox\":[1,0,2,3],"+
-            "\"score\":0.97,\"area\":4,\"rle\":{\"size\":[3,4],\"counts\":\"132N3\"}}]}";
+            "\"category\":\"spikelet _-_underdeveloped_side1\",\"score\":0.97,\"area\":4,\"rle\":{\"size\":[3,4],\"counts\":\"132N3\"}}]}";
     @Test public void shapeAndScore() throws Exception {
         assertThrows(JSONException.class,()->new Prediction(JSON,3,4));
         assertEquals(0.97,new Prediction(JSON,4,3).heads.get(0).score(),0);
@@ -53,13 +53,14 @@ public class ContractTest {
             ZipInputStream in=new ZipInputStream(new ByteArrayInputStream(out.toByteArray()));
             for(ZipEntry e;(e=in.getNextEntry())!=null;)entries.put(e.getName(),new String(in.readAllBytes()));
             assertEquals(4,entries.size());
+            assertTrue(entries.get("records.csv").split("\r\n", 2)[0].contains("capture_id"));
             assertTrue(entries.get("records.csv").contains(",high,3072,93"));
             assertFalse(entries.get("records.csv").contains("content://private"));
             assertFalse(entries.get("records.csv").contains("private-fingerprint"));
             assertEquals(JSON,entries.get("photos/21.json"));
             assertTrue(entries.get("records.csv").contains("\"'=a,\"\"b\"\"\""));
             assertTrue(entries.get("records.csv").contains(",3,\"Plot A\",1970-01-01T00:00:01Z"));
-            assertTrue(entries.get("objects.csv").contains("21,0,1.0,0.0,2.0,3.0,0.97,4.0"));
+            assertTrue(entries.get("objects.csv").contains("21,0,1.0,0.0,2.0,3.0,0.97,4.0,\"spikelet _-_underdeveloped_side1\""));
         } finally { jpg.delete();p.result().delete(); }
     }
 }

@@ -1,0 +1,162 @@
+package org.globalwheat.field;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.CheckBox;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.concurrent.FutureTask;
+
+/** Exercise the production Review navigation using a fresh database and local fixture files. */
+final class ReviewScreenChecks {
+    static void verify(Instrumentation test, MainActivity a, boolean evidence) throws Exception {
+        Store originalDb = a.db;
+        long project = a.project, session = a.library.session;
+        int tab = a.tab;
+        long detail = a.detail;
+        boolean chinese = a.chinese;
+        File original = FieldSamplingChecks.rotatedOriginal(a);
+        try (Store fixture = new Store(a.getApplicationContext(), null)) {
+            long trial = fixture.session(1, 0, "Morning collection");
+            Uri uri = Uri.fromFile(original);
+            fixture.add(1, trial, uri, Parameters.spikeWorkflow(), ImageSettings.HIGH, OriginalLink.retain(a,uri,false));
+            Store.Photo photo = fixture.photos(1).get(0);
+            try {
+                Files.write(photo.result().toPath(), objects("{\"idx\":4,\"bbox\":[260,260,270,440]},"
+                        + "{\"idx\":8,\"bbox\":[100,680,240,350]}"));
+                File child = SpikeRun.child(photo.result(), 1);
+                Files.createDirectories(child.toPath().getParent());
+                Files.write(child.toPath(), objects("{\"idx\":7,\"bbox\":[85,290,115,130],\"score\":0.83,\"rle\":{\"size\":[440,270],\"counts\":\"PoZ1`Y4PhT2\"}}"));
+                test.runOnMainSync(() -> {
+                    a.db=fixture; a.project=1; a.library.session=trial; a.tab=2; a.detail=0; a.chinese=false;
+                    a.draw(false);
+                });
+                clickRow(test,a,"Spikelets per spike");
+                await(test,a,"Choose a spike");
+                checkLayers(test,a,"Detected spikes",false,true,false);
+                if(evidence) capture(test,a,"spikes");
+                clickRow(test,a,"Spike 1");
+                await(test,a,"115 × 130 px   ·   Score 83%");
+                checkLayers(test,a,"Spikelet detections",true,true,true);
+                if(evidence) capture(test,a,"spikelets");
+                test.runOnMainSync(a::onBackPressed);
+                await(test,a,"Choose a spike");
+                clickRow(test,a,"Spike 2");
+                await(test,a,"Pending analysis");
+                test.runOnMainSync(() -> PreflightChecks.find(a.root,"‹  Spikes").performClick());
+                await(test,a,"Choose a spike");
+                Files.write(SpikeRun.child(photo.result(),2).toPath(), objects(""));
+                clickRow(test,a,"Spike 2");
+                await(test,a,"0 spikelets");
+                checkLayers(test,a,"Spikelet detections",false,false,false);
+                verifyGwhs(test,a,fixture,trial,uri,evidence);
+            } finally {
+                test.runOnMainSync(() -> {
+                    a.db=originalDb; a.project=project; a.library.session=session; a.chinese=chinese;
+                    a.review.clear(); a.tab=tab; a.detail=detail; a.draw(false);
+                });
+                fixture.delete(fixture.photos(1));
+            }
+        } finally { original.delete(); }
+    }
+
+    private static void verifyGwhs(Instrumentation test, MainActivity a, Store fixture, long trial,
+                                   Uri uri, boolean evidence) throws Exception {
+        fixture.add(1,trial,uri,Parameters.profile(),ImageSettings.HIGH,OriginalLink.retain(a,uri,false));
+        Store.Photo p=fixture.photos(1).get(0);
+        // A 60-column vertical band in the 800 x 1200 oriented synthetic image.
+        String geometry="\"bbox\":[300,0,60,1200],\"rle\":{\"size\":[1200,800],\"counts\":\"Pbo:PZV2PdS`0\"}";
+        String structure="{\"model\":\""+GwhsProfile.STRUCTURE+"\",\"objects\":[{\"idx\":7,\"category\":\"spikelet_-_terminal\",\"score\":0.92,"+geometry+"}]}";
+        String symptom="{\"model\":\""+GwhsProfile.SYMPTOM+"\",\"objects\":[{\"idx\":81,\"category\":\"Brown-Spikelet\",\"score\":0.8,"+geometry+"}]}";
+        Profile.write(p.result(),structure);
+        Profile.write(GwhsProfile.symptomFile(p.result()),symptom);
+        Profile.write(Profile.summary(p.result()),GwhsProfile.analyze(p.result(),p.w(),p.h()).toString());
+        fixture.state(p.id(),"done","",1);
+        test.runOnMainSync(()->a.review.open(fixture.find(p.id()),Review.TRAITS));
+        await(test,a,"Symptom matches 1 / 1 · 0 ambiguous");
+        if(evidence) capture(test,a,"gwhs-traits");
+        clickRow(test,a,"Spikelets");
+        await(test,a,"Structure · Terminal · 92.0%");
+        clickRow(test,a,"Spikelet #7");
+        await(test,a,"Symptom #81 · mask IoU 1.00");
+        await(test,a,"Symptom · Brown · 80.0%");
+    }
+
+    private static void checkLayers(Instrumentation test, MainActivity a, String description,
+                                    boolean mask, boolean boxes, boolean score) throws Exception {
+        FutureTask<Void> verify = new FutureTask<>(() -> {
+            java.util.ArrayList<View> overlays = new java.util.ArrayList<>();
+            a.root.findViewsWithText(overlays,description,View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            Overlay overlay = (Overlay)overlays.get(0);
+            String[] labels = {"Mask","Boxes","Score"};
+            boolean[] expected = {mask,boxes,score};
+            for (int i=0; i<labels.length; i++) {
+                CheckBox check = (CheckBox)PreflightChecks.find(a.root,labels[i]);
+                if (check == null || check.isEnabled() != expected[i] || check.isChecked() != expected[i])
+                    throw new AssertionError("Wrong layer state: "+labels[i]);
+                if (expected[i]) {
+                    check.performClick();
+                    if (overlay.mask != (mask && i!=0) || overlay.box != (boxes && i!=1) || overlay.score != (score && i!=2))
+                        throw new AssertionError("Layer toggle affected the wrong overlay: "+labels[i]);
+                    check.performClick();
+                    if (overlay.mask != mask || overlay.box != boxes || overlay.score != score)
+                        throw new AssertionError("Layer was not restored: "+labels[i]);
+                }
+            }
+            return null;
+        });
+        test.runOnMainSync(verify);
+        verify.get();
+    }
+
+    private static byte[] objects(String items) {
+        return ("{\"model\":\"sprout2-instance\",\"objects\":["+items+"]}").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static void clickRow(Instrumentation test, MainActivity a, String label) {
+        test.runOnMainSync(() -> {
+            View view = PreflightChecks.find(a.root,label);
+            while(view!=null && !view.isClickable()) view = (View)view.getParent();
+            if(view==null || !view.performClick()) throw new AssertionError("Cannot open "+label);
+        });
+    }
+
+    private static void await(Instrumentation test, MainActivity a, String value) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+8000;
+        do {
+            FutureTask<Boolean> ready=new FutureTask<>(() -> PreflightChecks.find(a.root,value)!=null);
+            test.runOnMainSync(ready);
+            if(ready.get()) return;
+            SystemClock.sleep(60);
+        } while(SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Missing review content: "+value);
+    }
+
+    // Only the synthetic screen is rendered. The optional evidence stays in the test run's cache.
+    static void capture(Instrumentation test, Activity activity, String name) throws Exception {
+        test.waitForIdleSync();
+        FutureTask<Bitmap> frame=new FutureTask<>(() -> {
+            View content=activity.findViewById(android.R.id.content);
+            // The test may run with the display asleep and a pending layout traversal.
+            int width = content.getWidth(), height = content.getHeight();
+            content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            content.layout(content.getLeft(), content.getTop(), content.getLeft()+width, content.getTop()+height);
+            Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+            content.draw(new Canvas(image));
+            return image;
+        });
+        test.runOnMainSync(frame);
+        Bitmap image=frame.get();
+        try(FileOutputStream file=new FileOutputStream(new File(activity.getCacheDir(),"review-ui-"+name+".png"))) {
+            if(!image.compress(Bitmap.CompressFormat.PNG,100,file))throw new AssertionError("Missing screenshot");
+        } finally { image.recycle(); }
+    }
+}

@@ -55,6 +55,38 @@ public final class Upload extends Worker {
             if (p == null) break;
             String task="";
             try {
+                if(p.options().perSpike) {
+                    String credential = token;
+                    task = "Spikelet analysis";
+                    int spikes = SpikeRun.run(p, (prompt,jpeg) ->
+                                    Gateway.predict(Gateway.endpoint(Parameters.defaults(Gateway.SPROUT).target(prompt)),credential,jpeg),
+                            () -> !isStopped() && allowed(prefs,manual), status -> db.state(p.id(),"active",status,0));
+                    db.state(p.id(),"done","",spikes);
+                    continue;
+                }
+                if (p.options().gwhs()) {
+                    String credential = token;
+                    task = "GWHS full profile";
+                    Parameters settings = p.options();
+                    for (String id : new String[]{GwhsProfile.STRUCTURE, GwhsProfile.SYMPTOM}) {
+                        File file = id.equals(GwhsProfile.STRUCTURE) ? p.result() : GwhsProfile.symptomFile(p.result());
+                        if (file.isFile()) continue;
+                        if (isStopped() || !allowed(prefs,manual)) {
+                            db.state(p.id(),"waiting","GWHS profile paused",0);
+                            return Result.success();
+                        }
+                        task = Parameters.title(id);
+                        db.state(p.id(),"active",task,0);
+                        Profile.completePass(id,file,p.w(),p.h(),
+                                () -> Gateway.predict(Gateway.endpoint(settings.gwhsPass(id)),credential,p.file()));
+                    }
+                    task = "Matching spikelet masks";
+                    org.json.JSONObject summary = GwhsProfile.analyze(p.result(),p.w(),p.h());
+                    summary.put("parameters", new org.json.JSONObject(settings.json()));
+                    Profile.write(Profile.summary(p.result()),summary.toString());
+                    db.state(p.id(),"done","",summary.getJSONArray("spikelets").length());
+                    continue;
+                }
                 if(p.full()) {
                     int number=0;
                     for(Profile.Pass pass:Profile.Pass.values()) {
@@ -89,6 +121,9 @@ public final class Upload extends Worker {
                 Files.write(temp.toPath(),raw.getBytes(StandardCharsets.UTF_8));
                 Files.move(temp.toPath(),p.result().toPath(),StandardCopyOption.REPLACE_EXISTING);
                 db.state(p.id(),"done","",prediction.heads.size());
+            } catch (SpikeRun.Paused e) {
+                db.state(p.id(),"waiting","Spike analysis paused",0);
+                return Result.success();
             } catch (IOException e) {
                 Gateway.Failure http = e instanceof Gateway.Failure ? (Gateway.Failure)e : null;
                 if (http != null && (http.code == 401 || http.code == 403)) {

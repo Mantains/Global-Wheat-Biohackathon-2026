@@ -36,7 +36,7 @@ final class DetectionList {
         io.execute(this::load);
     }
     private BitSet terminal() {
-        if(!full)return null;
+        if(!full || photo.options().gwhs())return null;
         try {
             JSONArray objects=new JSONObject(Profile.read(Profile.Pass.TERMINAL.file(photo.result()))).getJSONArray("objects");
             for(int i=0;i<objects.length();i++) {
@@ -125,7 +125,9 @@ final class DetectionList {
         LinearLayout nameRow=a.row();
         a.flex(nameRow,a.text(title,16,INK,true));nameRow.addView(a.text("›",22,GREEN,true));info.addView(nameRow);
         info.addView(a.text(a.review.measure(item),14,GRAY,false));a.gap(info,7);
-        if(full) {
+        if(photo.options().gwhs()) {
+            GwhsTraits.details(a,info,item,false);
+        } else if(full) {
             for(Profile.Pass pass:Profile.TRAITS)trait(info,item,pass);
             a.gap(info,5);
             View rule=new View(a);rule.setBackgroundColor(LINE);
@@ -134,7 +136,7 @@ final class DetectionList {
         }
         if(row.raw()!=null) {
             String category=row.raw().isNull("category")?"":row.raw().optString("category");
-            if(!category.isEmpty() && (!full || !category.equalsIgnoreCase("wheat spikelet")))
+            if(!photo.options().gwhs() && !category.isEmpty() && (!full || !category.equalsIgnoreCase("wheat spikelet")))
                 info.addView(a.text(category,13,GREEN,true));
             String attrs=CropData.attributes(row.raw());
             if(!attrs.isEmpty())info.addView(a.text(attrs,13,INK,false));

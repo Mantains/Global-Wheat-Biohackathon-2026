@@ -26,7 +26,17 @@ final class Gateway {
         boolean transientError() { return code == 408 || code == 429 || code >= 500; }
     }
 
+    interface BodyWriter { void write(OutputStream out) throws IOException; }
+    record Jpeg(long size, BodyWriter body) {
+        static Jpeg file(File image) { return new Jpeg(image.length(),out -> Files.copy(image.toPath(),out)); }
+        static Jpeg memory(ByteArrayOutputStream image) { return new Jpeg(image.size(),image::writeTo); }
+    }
+
     static String predict(URL url, String token, File jpeg) throws IOException {
+        return predict(url,token,Jpeg.file(jpeg));
+    }
+
+    static String predict(URL url, String token, Jpeg jpeg) throws IOException {
         String boundary = UUID.randomUUID().toString();
         byte[] prefix = ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; " +
                 "filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
@@ -40,10 +50,10 @@ final class Gateway {
             conn.setRequestProperty("X-API-Key",token);
             conn.setRequestProperty("Content-Type","multipart/form-data; boundary=" + boundary);
             conn.setDoOutput(true);
-            conn.setFixedLengthStreamingMode(prefix.length + jpeg.length() + suffix.length);
+            conn.setFixedLengthStreamingMode(prefix.length + jpeg.size() + suffix.length);
             try (OutputStream out = new BufferedOutputStream(conn.getOutputStream())) {
                 out.write(prefix);
-                Files.copy(jpeg.toPath(),out);
+                jpeg.body().write(out);
                 out.write(suffix);
             }
             int code = conn.getResponseCode();

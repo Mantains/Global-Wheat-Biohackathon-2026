@@ -21,7 +21,7 @@ final class ProcessingDialog {
     }
 
     void capture(boolean full) {
-        String scope = full ? s("New Full profile photos", "新采集的综合分析照片")
+        String scope = full ? s("New workflow photos", "新采集的复合分析照片")
                 : s("New single-model photos", "新采集的单模型照片");
         show(ImagePreferences.read(a.prefs, full), scope, false, s("Save", "保存"), value -> {
             ImagePreferences.save(a.prefs, full, value);
@@ -60,10 +60,9 @@ final class ProcessingDialog {
         });
     }
 
-    void profile(List<Photo> photos, Consumer<ImageSettings> apply) {
+    void profile(List<Photo> photos, Parameters recipe, Consumer<ImageSettings> apply) {
         boolean linked = photos.stream().allMatch(p -> p.original().available());
-        String scope = photos.size() + s(" photos · 8 requests each. Creates separate records.",
-                " 张照片，每张 8 次请求。将创建独立记录。");
+        String scope = photos.size() + s(" photos · "," 张照片 · ") + ProfileSettings.label(a,recipe) + s(" per photo. Creates separate records."," / 照片。将创建独立记录。");
         if (!a.automatic()) scope += s(" Start uploads in Queue.", " 请在队列中手动上传。");
         if (!linked) {
             new AlertDialog.Builder(a).setTitle(s("Use saved JPEGs?", "使用现有 JPEG？"))
