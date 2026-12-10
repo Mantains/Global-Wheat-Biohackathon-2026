@@ -24,9 +24,11 @@ public final class FieldPlan {
     static String position(String plotId,String metadata,boolean chinese) {
         if (plotId == null || plotId.isEmpty()) return "";
         String plot = (chinese ? "小区 " : "Plot ") + number(plotId,metadata);
-        String block = fieldValue(metadata,"block","block_number","block_id");
+        String block = block(metadata);
         return block.isEmpty() ? plot : (chinese ? "区组 " : "Block ") + block + " · " + plot;
     }
+
+    static String block(String metadata) { return fieldValue(metadata,"block","block_number","block_id"); }
 
     private static String fieldValue(String metadata,String... keys) {
         if (metadata == null || metadata.isEmpty()) return "";

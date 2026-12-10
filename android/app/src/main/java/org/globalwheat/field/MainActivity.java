@@ -299,24 +299,29 @@ public class MainActivity extends FieldActivity {
         LinearLayout summary=column();round(summary,WHITE,12);pad(summary,16,14);
         summary.addView(text(autoLabel(),16,INK,true));
         gap(summary,6);
-        long pending=photos.stream().filter(p->!p.done()).count();
+        long waiting=photos.stream().filter(p->p.state().equals("waiting")).count();
         long failures=photos.stream().filter(p->p.state().equals("failed")).count();
         long incomplete=photos.stream().filter(p->p.state().equals("input")).count();
         long active=photos.stream().filter(p->p.state().equals("active")).count();
         String state=paused() || !prefs.contains("secret")?queueState():active>0?s("Analyzing","分析中"):
-                pending==0?s("Queue empty","队列为空"):automatic()?s("Automatic queue","自动队列"):s("Manual upload","手动上传");
-        summary.addView(text(state+"  ·  "+(pending-failures-active-incomplete)+s(" waiting"," 等待中")+"  ·  "+failures+s(" failed"," 失败"),14,failures>0?RED:GRAY,false));
+                waiting+incomplete+failures==0?s("Queue empty","队列为空"):automatic()?s("Automatic queue","自动队列"):s("Manual upload","手动上传");
+        summary.addView(text(state,14,GRAY,false));
+        summary.addView(text(waiting+s(" waiting"," 等待中")+"  ·  "+active+s(" in progress"," 处理中")
+                +"  ·  "+failures+s(" failed"," 失败"),14,failures>0?RED:GRAY,false));
         if (incomplete > 0) summary.addView(text(incomplete + s(" need input · Edit parameters before upload",
                 " 条需要补充输入，请先编辑参数"),14,RED,true));
         block(summary,12);
         if(automatic())block(text(s("Uploads run in capture order across projects. Pausing lets the current request finish.","所有项目按采集顺序上传。暂停后，当前请求会继续完成。"),14,GRAY,false),8);
         else block(text(s("New photos stay on this phone. Upload waiting records in this project once, or enable Auto-upload in Settings.","新照片只保存在手机上。可单次上传此项目待处理的记录，或在设置中开启自动上传。"),14,GRAY,false),8);
-        long[] waiting=photos.stream().filter(p->p.state().equals("waiting") || p.state().equals("active")).mapToLong(Photo::id).sorted().toArray();
-        if((!automatic() || active==0) && waiting.length>0) {
-            String upload=prefs.contains("secret")?s("Upload once","单次上传")+" · "+waiting.length:s("Add team key","添加团队密钥");
+        // Include interrupted active records in the authorized batch so WorkManager can resume them.
+        long[] uploadIds=photos.stream().filter(p->p.state().equals("waiting") || p.state().equals("active")).mapToLong(Photo::id).sorted().toArray();
+        if((!automatic() || active==0) && uploadIds.length>0) {
+            String upload=waiting>0 ? s("Upload once","单次上传")+" · "+waiting+s(" waiting"," 等待中")
+                    : s("Resume unfinished upload","继续未完成的上传");
+            if(!prefs.contains("secret"))upload=s("Add team key","添加团队密钥");
             TextView once=button(upload,INK,BRAND,()->{
                 if(!prefs.contains("secret")){settings();return;}
-                Upload.once(this,project,waiting);
+                Upload.once(this,project,uploadIds);
                 toast(s("Scheduled for upload when connected","已安排联网后上传"));
             });
             once.setEnabled(!paused());if(paused())once.setAlpha(.45f);
@@ -791,7 +796,7 @@ public class MainActivity extends FieldActivity {
         languages.setSelection(Math.max(0,Arrays.asList(codes).indexOf(prefs.getString("language","en"))));
         panel.addView(languages,MATCH_PARENT,dp(48));
         Set<String> models = ModelPicker.visible(prefs);
-        panel.addView(modelPicker.settings(models));
+        TextView modelHeader = modelPicker.settings(panel, models);
         gap(panel,8);
         panel.addView(text(s("Records and review","记录和结果查看"),14,GREEN,true));
         CheckBox cameraGps=preference(panel,s("Record phone location for camera photos","记录相机拍照时的手机位置"),FieldLocation.ENABLED,false);
@@ -813,6 +818,15 @@ public class MainActivity extends FieldActivity {
         dialog.setOnDismissListener(d -> key.discard());
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if (models.isEmpty()) {
+                String message = s("Select at least one model.", "请至少选择一个模型。");
+                modelHeader.setError(message);
+                modelHeader.setFocusableInTouchMode(true);
+                modelHeader.requestFocus();
+                wrap.smoothScrollTo(0, modelHeader.getTop());
+                toast(message);
+                return;
+            }
             String value=key.replacement();
             boolean changed=!value.isEmpty();
             try {

@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.zip.*;
 import org.apache.commons.csv.*;
+import org.json.*;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -33,9 +34,28 @@ public class ExportLayoutTest {
             assertTrue(table,rows(files.get(table)).isEmpty());
 
         List<CSVRecord> records=rows(files.get("records.csv"));
+        JSONObject manifest=new JSONObject(files.get("manifest.json"));
+        assertEquals(1,manifest.getInt("schema_version"));
+        assertEquals(4,manifest.getInt("photo_count"));
+        assertEquals(4,manifest.getInt("analysis_count"));
+        JSONArray runs=manifest.getJSONArray("records");
+        JSONObject interrupted=runs.getJSONObject(0);
+        assertEquals(11,interrupted.getLong("record_id"));
+        assertEquals("failed",interrupted.getString("state"));
+        JSONArray steps=interrupted.getJSONArray("steps");
+        assertEquals("saved",steps.getJSONObject(0).getString("status"));
+        assertEquals(structure,files.get(steps.getJSONObject(0).getString("path")));
+        assertEquals("no_saved_result",steps.getJSONObject(1).getString("status"));
+        assertEquals("",steps.getJSONObject(1).getString("path"));
+        assertEquals(8,runs.getJSONObject(1).getJSONArray("steps").length());
+        assertEquals("detector",runs.getJSONObject(2).getJSONArray("steps").getJSONObject(0).getString("step"));
+        assertEquals("photos/14.json",runs.getJSONObject(3).getString("raw_result_path"));
+        for(int i=0;i<manifest.getJSONArray("tables").length();i++)
+            assertTrue(files.containsKey(manifest.getJSONArray("tables").getString(i)));
         assertEquals(4,records.size());
         for(CSVRecord row:records) {
             assertTrue(row.isConsistent());
+            assertEquals(row.get("id"),row.get("record_id"));
             assertTrue(files.containsKey(row.get("image_path")));
         }
         assertEquals("",records.get(0).get("instances"));
@@ -46,7 +66,7 @@ public class ExportLayoutTest {
 
     @Test public void emptyProjectStillContainsThePlanAndCoreHeaders() throws Exception {
         Map<String,String> files=export(Collections.emptyList());
-        assertEquals(new HashSet<>(Arrays.asList("records.csv","objects.csv","field_design.csv")),files.keySet());
+        assertEquals(new HashSet<>(Arrays.asList("records.csv","objects.csv","field_design.csv","manifest.json")),files.keySet());
         assertTrue(rows(files.get("records.csv")).isEmpty());
         assertTrue(rows(files.get("objects.csv")).isEmpty());
         assertEquals("plot-001",rows(files.get("field_design.csv")).get(0).get("plot_id"));

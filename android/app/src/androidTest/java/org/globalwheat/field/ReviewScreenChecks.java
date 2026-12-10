@@ -41,6 +41,7 @@ final class ReviewScreenChecks {
                 });
                 clickRow(test,a,"Spikelets per spike");
                 await(test,a,"Choose a spike");
+                await(test,a,"This result contains boxes only.");
                 checkLayers(test,a,"Detected spikes",false,true,false);
                 if(evidence) capture(test,a,"spikes");
                 clickRow(test,a,"Spike 1");
@@ -56,9 +57,11 @@ final class ReviewScreenChecks {
                 Files.write(SpikeRun.child(photo.result(),2).toPath(), objects(""));
                 clickRow(test,a,"Spike 2");
                 await(test,a,"0 spikelets");
+                await(test,a,"No detections in this result. No layers to display.");
                 checkLayers(test,a,"Spikelet detections",false,false,false);
                 verifyGwhs(test,a,fixture,trial,uri,evidence);
                 verifyRecordCard(test,a,fixture,uri,evidence);
+                verifyQueueAndSettings(test,a,fixture,trial,uri);
             } finally {
                 test.runOnMainSync(() -> {
                     a.db=originalDb; a.project=project; a.library.session=session; a.chinese=chinese;
@@ -67,6 +70,41 @@ final class ReviewScreenChecks {
                 fixture.delete(fixture.photos(1));
             }
         } finally { original.delete(); }
+    }
+
+    private static void verifyQueueAndSettings(Instrumentation test, MainActivity a, Store fixture,
+                                               long session, Uri uri) throws Exception {
+        fixture.add(1,session,uri,Parameters.defaults(Gateway.SPROUT),ImageSettings.HIGH,OriginalLink.retain(a,uri,false));
+        long waiting=fixture.photos(1).get(0).id();
+        long active=fixture.photos(1).stream().filter(photo -> photo.id()!=waiting).findFirst().get().id();
+        for (Store.Photo photo : fixture.photos(1)) {
+            if (photo.id() != active && photo.id() != waiting) fixture.state(photo.id(),"done","",0);
+        }
+        fixture.state(active,"active","",0);
+        String scratch="settings-"+java.util.UUID.randomUUID();
+        android.content.SharedPreferences prefs=a.getSharedPreferences(scratch,Activity.MODE_PRIVATE);
+        prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",false).apply();
+        android.content.SharedPreferences previous=a.prefs;
+        FutureTask<Void> verify=new FutureTask<>(()->{
+            a.prefs=prefs;
+            a.project=1; a.library.session=session; a.tab=1; a.detail=0;
+            a.draw(false);
+            LibraryChecks.check(PreflightChecks.find(a.root,"1 waiting  ·  1 in progress  ·  0 failed")!=null);
+            LibraryChecks.check(PreflightChecks.find(a.root,"Upload once · 1 waiting")!=null);
+            fixture.state(waiting,"done","",0);
+            a.draw(false);
+            LibraryChecks.check(PreflightChecks.find(a.root,"Resume unfinished upload")!=null);
+            return null;
+        });
+        try {
+            test.runOnMainSync(verify);
+            verify.get();
+            SettingsMirrorChecks.verifyModelSettings(test,a);
+        } finally {
+            test.runOnMainSync(()->a.prefs=previous);
+            fixture.state(active,"done","",0);
+            a.deleteSharedPreferences(scratch);
+        }
     }
 
     private static void verifyRecordCard(Instrumentation test, MainActivity a, Store fixture,

@@ -140,7 +140,7 @@ final class Profile {
             for(String label:p.classes)s.append(',').append(p.id()).append('_')
                     .append(shortName(label).toLowerCase(Locale.ROOT).replace(' ','_')).append("_fraction");
         }
-        return s.append("\r\n").toString();
+        return s.append(",record_id\r\n").toString();
     }
     static void csv(StringBuilder out,long id,JSONObject summary)throws JSONException {
         JSONArray items=summary.getJSONArray("spikelets");
@@ -155,7 +155,7 @@ final class Profile {
                 JSONObject fractions=item.getJSONObject(p.id()+"_coverage");
                 for(String label:p.classes)out.append(',').append(fractions.isNull(label)?"":fractions.get(label));
             }
-            out.append("\r\n");
+            out.append(',').append(id).append("\r\n");
         }
     }
 }

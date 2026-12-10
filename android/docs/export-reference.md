@@ -1,6 +1,6 @@
 # Read a WheatField project export
 
-Choose **Library → Project actions → Export project**, then select a writable destination folder in the Android file picker. In that folder WheatField writes both a ZIP and a directory with the same base name, such as `WheatField_Trial-A_20261210-153000.zip` and `WheatField_Trial-A_20261210-153000/`. Open the directory to inspect the CSVs, photos and results. Share the ZIP to send the same files together. Allow space for both copies. Each export covers all records currently filed in the project, including waiting, failed and repeated analyses. Start with `records.csv`, then open the image named in `image_path`. To compare predictions, select a completed run and join the relevant results table using its record ID.
+Choose **Library → Export entire project**, then select a writable destination folder in the Android file picker. In that folder WheatField writes both a ZIP and a directory with the same base name, such as `WheatField_Trial-A_20261210-153000.zip` and `WheatField_Trial-A_20261210-153000/`. Open the directory to inspect the CSVs, photos and results. Share the ZIP to send the same files together. Allow space for both copies. Each export covers all records currently filed in the project, including waiting, failed and repeated analyses. Start with `records.csv`, then open the image named in `image_path`. To compare predictions, select a completed run and join the relevant results table using its record ID.
 
 The table below uses paths relative to either copy. Photo names are for reading in the field. Use the exact `image_path` to locate a JPEG, and use the permanent `image_id` in the table for cross-run joins. Older experiment or session codes can contain a generated suffix. The visible capture label omits recognized machine suffixes, while `capture_experiment_id` and `capture_session_code` preserve the complete values.
 
@@ -8,6 +8,7 @@ The table below uses paths relative to either copy. Photo names are for reading 
 
 | ZIP member | When present | Contents |
 | --- | --- | --- |
+| `manifest.json` | Always | Export schema version, project totals, units, tables and a per-analysis index of model steps and result paths. |
 | `field_design.csv` | Every project export | Current sampling plan and cumulative acquisition counts. A session without a plan has a row with blank plot fields. |
 | `records.csv` | Always | One row per analysis record, including each rerun. An empty project has a header only. |
 | `objects.csv` | Always | One row per object in a completed record's main response. A class mask can also be an object. |
@@ -19,7 +20,7 @@ The table below uses paths relative to either copy. Photo names are for reading 
 
 A workflow's CSV exists when the project contains at least one record of that workflow. It can contain only a header. A single-model run of GWHS Structure or Symptom uses the general objects table and the main JSON.
 
-**Use three distinct keys.** `records.id` identifies an analysis inside this app database. It is called `photo_id` in the object and trait tables and `record_id` in the per-spike tables. `image_id` is the permanent acquisition identifier shared by reruns. Count distinct `image_id` values to count saved images represented in an export. `plot_uid` links to the current plan within the original experiment and session. A moved record can refer to an original plot outside the exported project. Only join nonempty plot IDs. When combining exports from several phones, scope numeric record IDs by their source database or export.
+**Join on `record_id` across all analysis and result tables.** The legacy aliases remain available. `records.id` identifies an analysis inside this app database. It is called `photo_id` in the object and trait tables and `record_id` in the per-spike tables. `image_id` is the permanent acquisition identifier shared by reruns. Count distinct `image_id` values to count saved images represented in an export. `plot_uid` links to the current plan within the original experiment and session. A moved record can refer to an original plot outside the exported project. Only join nonempty plot IDs. When combining exports from several phones, scope numeric record IDs by their source database or export.
 
 ## CSV field dictionary
 
@@ -32,7 +33,7 @@ All tables use comma-separated UTF-8 text. `records.csv` starts with a UTF-8 BOM
 | `experiment_id`, `project`, `session_code`, `session` | Current external IDs and display names. |
 | `walking_order`, `plot_id`, `plot_number`, `plot_uid` | One-based position in the walk, plot identifier, display number, and combined experiment/session/plot identifier. |
 | `target_images`, `captured_images` | Planned quota and successful acquisitions recorded for the plot. A rerun adds zero. Deleting or moving a photo preserves the plot's sampling history, so a ZIP can contain fewer distinct images than this count. |
-| `plot_metadata_json` | Plot attributes, including user-supplied columns such as block, row, treatment and variety when provided. |
+| `block`, `plot_metadata_json` | Block in its own column, plus plot attributes, including user-supplied columns such as block, row, treatment and variety when provided. |
 | `project_latitude`, `project_longitude`, `session_latitude`, `session_longitude`, `plot_latitude`, `plot_longitude` | Explicit reference coordinates at each level, WGS84 decimal degrees. |
 | `field_latitude`, `field_longitude`, `field_location_level` | Effective planned field location and its source level (plot, session or project). |
 
@@ -40,10 +41,10 @@ All tables use comma-separated UTF-8 text. `records.csv` starts with a UTF-8 BOM
 
 | Columns | Meaning |
 | --- | --- |
-| `id`, `capture_id`, `image_id` | Local analysis-record ID, local ID of the original acquisition record, and permanent image identifier. The original acquisition record may have been deleted. |
+| `id` (also `record_id`), `capture_id`, `image_id` | Local analysis-record ID, local ID of the original acquisition record, and permanent image identifier. The original acquisition record may have been deleted. |
 | `capture_sequence`, `capture_label` | Acquisition number within its original experiment/session/plot scope and its readable field label. Use the label on a field sheet and the permanent image ID for joins. |
 | `project`, `experiment_id`, `session`, `session_id`, `session_code` | Current project name and external experiment ID, followed by the current session name, local numeric ID and external code. |
-| `capture_experiment_id`, `capture_session_code`, `plot_id`, `plot_number`, `plot_uid`, `plot_metadata_json`, `context_origin` | Acquisition context and plot attributes retained when filing changes. `context_origin` distinguishes information captured at intake from the context recovered at upgrade. |
+| `capture_experiment_id`, `capture_session_code`, `plot_id`, `plot_number`, `plot_uid`, `plot_metadata_json`, `block`, `context_origin` | Acquisition context and plot attributes retained when filing changes. `context_origin` distinguishes information captured at intake from the context recovered at upgrade. |
 | `capture_note`, `note` | Snapshot of the note at intake and the editable note on this record. |
 | `captured_utc`, `capture_time_source`, `source_local_time`, `added_utc`, `analyzed_utc` | Capture time when known, its source, original EXIF local time, time this record was added and analysis completion time. UTC fields use ISO 8601. Local EXIF time can have an unknown time zone. |
 | `image_latitude`, `image_longitude`, `image_location_source`, `image_location_accuracy_m`, `image_location_utc` | Measured camera position, source of the reading, reported accuracy in metres and fix time, where available. |
@@ -53,16 +54,16 @@ All tables use comma-separated UTF-8 text. `records.csv` starts with a UTF-8 BOM
 | `instances`, `estimated_count` | Completed instance count, or separate fractional estimate from a count model. For per-spike workflows `instances` counts parent spikes. For GWHS full profiles it counts Structure spikelet detections, excluding peduncles. Blank means unavailable or inapplicable. Zero can be a completed result. |
 | `width`, `height`, `source_width`, `source_height`, `crop_left`, `crop_top`, `crop_right`, `crop_bottom` | Analysis JPEG dimensions, upright source dimensions and source crop edges in pixels. Right and bottom are exclusive. Historical records can lack source geometry. |
 | `processing_mode`, `max_long_edge`, `jpeg_quality` | Processing preset (`fast`, `high` or `legacy`), requested longest edge in pixels and JPEG quality when known. |
-| `image_path`, `raw_result_path` | Exact relative paths to the exported analysis JPEG and completed main response. An empty raw path can coexist with saved partial passes in a workflow folder. |
+| `image_path`, `raw_result_path` | Exact relative paths to the exported analysis JPEG and available main response. An empty raw path can coexist with saved partial passes in a workflow folder. |
 | `original_sha256`, `normalized_sha256`, `exported_jpeg_sha256` | Hex SHA-256 of available original bytes, normalized analysis input and exported JPEG. Verify the ZIP JPEG against `exported_jpeg_sha256`. Writing capture EXIF to the exported copy can change the bytes. |
 
 ### objects.csv and full-profile tables
 
 | File and row unit | Columns |
 | --- | --- |
-| `objects.csv` — one object in the main response | `photo_id`, model-local `idx`, bounding box `x,y,width,height`, optional model `score`, model-reported `area_px` and `category`. GWHS full profiles expose Structure objects here, including peduncles. |
-| `gwhs_spikelets.csv` — one recognized Structure spikelet | `photo_id,structure_idx,structure,structure_score,symptom_idx,symptom,symptom_score,match_status,mask_iou,area_px`. Join `(photo_id,structure_idx)` to `objects.(photo_id,idx)` for the box. Structure and Symptom have separate IDs. Status is `matched`, `unmatched` or `ambiguous`. A match requires reciprocal unique best mask IoU ≥ 0.30. Unassigned rows carry the literal symptom `Unassigned` and blank match ID, score and IoU. Area counts pixels in the Structure mask. |
-| `spikelets.csv` — one SPROUT full-profile spikelet | `photo_id,idx,x,y,width,height,area_px,bbox_ratio,score`, then four trait groups listed below. The ratio is width/height. Area comes from the decoded instance mask. |
+| `objects.csv` — one object in the main response | `record_id`, `photo_id`, model-local `idx`, bounding box `x,y,width,height`, optional model `score`, model-reported `area_px` and `category`. GWHS full profiles expose Structure objects here, including peduncles. |
+| `gwhs_spikelets.csv` — one recognized Structure spikelet | `photo_id,structure_idx,structure,structure_score,symptom_idx,symptom,symptom_score,match_status,mask_iou,area_px,record_id`. Join `(photo_id,structure_idx)` to `objects.(photo_id,idx)` for the box. Structure and Symptom have separate IDs. Status is `matched`, `unmatched` or `ambiguous`. A match requires reciprocal unique best mask IoU ≥ 0.30. Unassigned rows carry the literal symptom `Unassigned` and blank match ID, score and IoU. Area counts pixels in the Structure mask. |
+| `spikelets.csv` — one SPROUT full-profile spikelet | `photo_id,idx,x,y,width,height,area_px,bbox_ratio,score`, then the four trait groups listed below, followed by `record_id`. The ratio is width/height. Area comes from the decoded instance mask. |
 
 Each SPROUT trait group contains a predicted label and fractions of the individual spikelet mask covered by each semantic class. A label requires coverage above 0.5. A zero-area instance has empty fractions. The terminal pass is available in its raw JSON. The table contains the following columns.
 
@@ -86,6 +87,12 @@ Use each object's `rle` in the relevant raw JSON for its mask, when available. C
 
 For sampling progress, begin with `field_design.csv` so unsampled plots stay visible. To measure spikelets per spike, filter to the selected runs, join the two per-spike tables and include completed parent rows with zero children. For symptom frequencies, use `gwhs_spikelets.csv`, retain the unmatched and ambiguous groups, and report the matched count alongside all Structure spikelets. Repeated analyses of the same acquisition need an explicit selection rule before pooling counts.
 
+## Reading manifest.json
+
+Export schema version 1 includes `photo_count` (distinct acquisitions), `analysis_count`, `tables`, `units` and one entry per analysis in `records`. Each entry includes `record_id`, `image_id`, workflow, record state, JPEG and main response paths, and an ordered `steps` list. A saved step has its model and relative JSON path. A step with `no_saved_result` has an empty path. A per-spike child also has a `spike_id` once the detector has identified its parent. Completed profiles include a `summary_path`. For an interrupted analysis, inspect the steps even when the main response path is empty.
+
+The `block` column in both field_design.csv and records.csv uses the design's `block`, `block_number` or `block_id`, including mixed-case headers. Missing values stay empty. Import the column as text to preserve identifiers such as `001`.
+
 ## Format considerations
 
-The ZIP uses a project-wide export and a different CSV layout for each workflow. Check the headers in an old archive to identify the fields available in that version. A main response from a completed composite workflow also appears in its workflow folder. Numeric record IDs are local to the app database, and a readable capture label can recur in a later collection. A machine-readable manifest containing an export schema version, workflow names, counts, units and paths would make cross-version imports easier. Using the same analysis record key name across tables would simplify joins. A pass index for interrupted runs would let readers locate the available results directly.
+The ZIP uses a project-wide export and a different CSV layout for each workflow. Check the headers in an old archive to identify the fields available in that version. A main response from a completed composite workflow also appears in its workflow folder. Numeric record IDs are local to the app database, and a readable capture label can recur in a later collection. Archives produced before version 1.15.0 use the older key names and omit the manifest.

@@ -49,7 +49,10 @@ final class Library {
         l.setMinimumHeight(a.dp(54));a.feedback(l,8);
         l.addView(a.text(label,12,GRAY,true));
         TextView pick=a.text(value+"  ▾",16,INK,true);
-        pick.setMaxLines(2);pick.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if(a.getResources().getConfiguration().fontScale<1.5f) {
+            pick.setMaxLines(2);
+            pick.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
         l.addView(pick);l.setOnClickListener(v->open.run());
         l.setContentDescription(label+", "+value);
         return l;
@@ -65,7 +68,16 @@ final class Library {
         }else if(a.tab==3) {
             row.addView(a.button(s("Project actions","项目操作"),GREEN,MINT,this::projectActions));
         }else row.addView(a.text(s("All sessions","所有批次"),14,GRAY,false));
-        a.block(row,6);a.divider(6);
+        a.block(row,6);
+        if(a.tab==3) {
+            long images=a.photos.stream().map(Photo::captureId).distinct().count();
+            String counts=a.chinese?images+" 张照片 · "+a.photos.size()+" 次分析":
+                    images+(images==1?" photo":" photos")+" · "+a.photos.size()+(a.photos.size()==1?" analysis":" analyses");
+            TextView export=a.button(s("Export entire project","导出整个项目")+"\n"+counts,GREEN,MINT,
+                    ()->ProjectExportAction.chooseFolder(a));
+            a.block(export,6);
+        }
+        a.divider(6);
     }
     void projectActions(){
         String[] actions={s("+ New project","＋ 新建项目"),s("Project details","项目详情"),

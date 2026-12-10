@@ -4,6 +4,12 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.15.0 (build 24)
+
+- See how many photos and analyses are included when exporting an entire project from Library.
+- Open manifest.json to find each model step and its saved output, including interrupted runs. Join result tables on record_id and filter by block in a spreadsheet.
+- See why a preview layer is unavailable, choose visible models with a single Save, and distinguish waiting uploads from work in progress.
+
 ## 1.14.1 (build 23)
 
 - Choose a destination folder once to save both a project ZIP and a matching folder you can browse.

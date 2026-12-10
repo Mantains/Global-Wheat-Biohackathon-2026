@@ -87,6 +87,55 @@ final class SettingsMirrorChecks {
         } finally { test.removeMonitor(picker); }
     }
 
+    /** Run against an isolated preference file. Changing a checkbox alone never persists it. */
+    static void verifyModelSettings(Instrumentation test, MainActivity a) throws Exception {
+        String model = "YOLO26";
+        String id = "yolo26-ultralytics";
+        int defaults = ModelPicker.visible(a.prefs).size();
+        String header = "Models on Capture  ·  " + defaults + " / " + ModelCatalog.all().size() + "  ▾";
+        uiStep(test,a::settings);
+        uiStep(test,()->{
+            View settings = windowContaining(header);
+            findText(settings,header).performClick();
+            findText(settings,model).performClick();
+            require(!ModelPicker.visible(a.prefs).contains(id),"Model changes must be drafts before Save");
+            settings.findViewById(android.R.id.button2).performClick();
+        });
+        require(!ModelPicker.visible(a.prefs).contains(id),"Cancel must discard model choices");
+
+        uiStep(test,a::settings);
+        String empty = "Models on Capture  ·  0 / " + ModelCatalog.all().size() + "  ▴";
+        uiStep(test,()->{
+            View settings = windowContaining(header);
+            findText(settings,header).performClick();
+            for (ModelCatalog.Spec spec : ModelCatalog.all()) {
+                if (spec.visibleByDefault()) findText(settings,spec.title()).performClick();
+            }
+            require(findText(settings,empty)!=null,"All default models must be unchecked before Save");
+            settings.findViewById(android.R.id.button1).performClick();
+        });
+        uiStep(test,()->{
+            View settings = windowContaining(empty);
+            TextView control = (TextView)findText(settings,empty);
+            require("Select at least one model.".contentEquals(control.getError()==null ? "" : control.getError()),
+                    "Empty selection must show the validation error in Settings");
+            require(ModelPicker.visible(a.prefs).size()==defaults,"Invalid Save must preserve the previous model list");
+            findText(settings,model).performClick();
+            settings.findViewById(android.R.id.button1).performClick();
+        });
+        require(ModelPicker.visible(a.prefs).equals(java.util.Collections.singleton(id)),
+                "One Save must persist the selection and update the Capture model");
+        require(a.model().equals(id),"The selected Capture model must remain visible");
+    }
+
+    // Dialog attachment and button dismissal go through the main looper between user actions.
+    private static void uiStep(Instrumentation test, Runnable action) throws Exception {
+        FutureTask<Void> step = new FutureTask<>(action, null);
+        test.runOnMainSync(step);
+        step.get();
+        test.waitForIdleSync();
+    }
+
     private static View windowContaining(String label) {
         for (View root : WindowInspector.getGlobalWindowViews()) if (findText(root, label) != null) return root;
         throw new AssertionError("Expected dialog missing");
