@@ -4,10 +4,21 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVRecord;
 
 /** A full library delete can reuse a display number while prior gallery and ZIP images remain distinct. */
 final class CaptureNumberChecks {
@@ -17,6 +28,10 @@ final class CaptureNumberChecks {
         Uri uri=Uri.fromFile(file);
         try (Store db=new Store(context.getApplicationContext(),null)) {
             long project=db.project(0,"Wheat experiment","E1",null,"S1");
+            long alias=db.project(0,"E1");
+            check("E1-2".equals(db.projectCode(alias)));
+            check("E1-3".equals(db.suggestStudyCode(true,0,0,"E1")));
+            check("E1-2".equals(db.suggestStudyCode(true,0,alias,"E1")));
             long session=db.sessions(project).keySet().iterator().next();
             FieldRoute.install(db.getWritableDatabase(),session, Arrays.asList(
                     new FieldPlan.Plot("P1","{}"),new FieldPlan.Plot("P2","{}")));
@@ -42,13 +57,50 @@ final class CaptureNumberChecks {
             check(db.delete(Arrays.asList(db.find(repeat),four)));
             Store.Photo fresh=save(db,project,session,first,uri,UUID.randomUUID().toString());
             check(fresh.trace().displayLabel().equals(one.trace().displayLabel()));
-            check(!fresh.trace().imageStem().equals(one.trace().imageStem()) && fresh.id()>one.id());
+            check(fresh.trace().imageStem().equals(one.trace().imageStem()) && fresh.id()>one.id());
+            check(!fresh.trace().imageId().equals(one.trace().imageId()));
             check(FieldRoute.seek(db.getWritableDatabase(),session,first.revision(),1));
             FieldRoute.Ticket second=FieldRoute.current(db.getReadableDatabase(),session);
             Store.Photo nextPlot=save(db,project,session,second,uri,UUID.randomUUID().toString());
             check(nextPlot.trace().displayLabel().equals("E1-S1-P2-#1"));
+            verifyZipCollision(db,fresh,uri);
             check(db.delete(Arrays.asList(fresh,nextPlot)));
         } finally { file.delete(); }
+    }
+
+    private static void verifyZipCollision(Store db,Store.Photo original,Uri source) throws Exception {
+        long other=db.project(0,"Second experiment","e1-aabbccdd",null,"S1");
+        long session=db.sessions(other).keySet().iterator().next();
+        FieldRoute.install(db.getWritableDatabase(),session,Collections.singletonList(new FieldPlan.Plot("P1","{}")));
+        Store.Photo second=save(db,other,session,FieldRoute.current(db.getReadableDatabase(),session),source,UUID.randomUUID().toString());
+        long again=db.rerun(second,Parameters.profile(),null);
+        Store.Photo repeat=db.find(again);
+        check(db.move(Arrays.asList(second,repeat),original.project(),original.session()));
+
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        Export.write(bytes,"Combined experiment",Arrays.asList(original,db.find(second.id()),db.find(again)));
+        Map<String,byte[]> entries=new HashMap<>();
+        try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            for(ZipEntry entry;(entry=zip.getNextEntry())!=null;) {
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                byte[] buffer=new byte[4096];
+                for(int n;(n=zip.read(buffer))!=-1;) out.write(buffer,0,n);
+                check(entries.put(entry.getName().toLowerCase(Locale.ROOT),out.toByteArray())==null);
+            }
+        }
+        CSVFormat format=CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try(CSVParser parser=CSVParser.parse(new String(entries.get("records.csv"),StandardCharsets.UTF_8),format)) {
+            for(CSVRecord row:parser) {
+                String path=row.get("image_path"),id=row.get("id");
+                boolean first=id.equals(Long.toString(original.id()));
+                check(row.get("image_id").equals(first ? original.trace().imageId() : second.trace().imageId()));
+                check(row.get("capture_experiment_id").equals(first ? "E1" : "e1-aabbccdd"));
+                check(!path.contains("aabbccdd") && !path.contains(row.get("image_id")));
+                check(path.endsWith((id.equals(Long.toString(again)) ? "_run-" : "_photo-")+id+".jpg"));
+                check(entries.get(path.toLowerCase(Locale.ROOT)).length>0);
+            }
+            check(parser.getRecordNumber()==3);
+        } finally { db.delete(Arrays.asList(db.find(second.id()),db.find(again))); }
     }
 
     private static Store.Photo save(Store db,long project,long session,FieldRoute.Ticket ticket,Uri source,String token)

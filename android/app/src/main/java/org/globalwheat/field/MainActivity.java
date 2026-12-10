@@ -22,7 +22,6 @@ public class MainActivity extends FieldActivity {
     LinearLayout nav,footer;
     final Map<Long,CheckBox> recordChecks=new LinkedHashMap<>();
     final List<View> recordEdits=new ArrayList<>();
-    private static final int ZIP=12;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static final ExecutorService thumbs=Executors.newFixedThreadPool(2);
     static final android.util.LruCache<File,Bitmap> cache=new android.util.LruCache<>(48);
@@ -503,10 +502,8 @@ public class MainActivity extends FieldActivity {
         String missing=s("Not recorded","未记录");
         StringBuilder details=new StringBuilder(trace.displayLabel()).append("\n").append(s("Experiment ID · ","试验 ID · ")).append(trace.projectId())
                 .append("\n").append(s("Session ID · ","批次 ID · ")).append(trace.sessionId())
-                .append("\n").append(s("Plot · ","小区 · ")).append(trace.plotId().isEmpty()?missing:trace.plotId())
-                .append("\n").append(s("Image ID · ","图像 ID · ")).append(trace.imageId());
+                .append("\n").append(s("Plot · ","小区 · ")).append(trace.plotId().isEmpty()?missing:trace.plotId());
         FieldSite site=trace.site();
-        details.append("\n").append(s("Exported image · ","导出图像 · ")).append(p.exportImageName());
         details.append("\n\n").append(s("Assigned field location · ","关联地块位置 · "))
                 .append(site==null?missing:site.latitude()+", "+site.longitude()+" ("+trace.siteLevel()+")");
         details.append("\n").append(s("Camera location · ","拍摄位置 · ")).append(meta.latitude()==null?missing:
@@ -840,13 +837,6 @@ public class MainActivity extends FieldActivity {
             }catch(Exception e){toast(s("Could not store the key securely.","无法安全保存密钥。"));}
         });
     }
-    void export() {
-        exportProject=project;
-        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WheatField-"+project+"-"+System.currentTimeMillis()+".zip");
-        try {startActivityForResult(intent,ZIP);}
-        catch(ActivityNotFoundException e) {toast(s("No app can perform this action.","没有应用可以执行此操作。"));}
-    }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
         if(code==REQUEST_CAMERA_LOCATION) {
@@ -858,21 +848,7 @@ public class MainActivity extends FieldActivity {
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
         if(field.result(request,result,data))return;
-        if(request!=ZIP) {
-            intake.result(request,result,data);
-            return;
-        }
-        long target=exportProject;
-        if(result==RESULT_OK && data!=null && data.getData()!=null) {
-            Uri dest=data.getData();
-            toast(s("Exporting project…","正在导出项目…"));
-            io.execute(()->{
-                try(OutputStream out=getContentResolver().openOutputStream(dest,"wt")) {
-                    Store.ProjectExport snapshot=db.exportSnapshot(target);
-                    Export.write(out,snapshot.name(),snapshot.photos(),snapshot.fieldDesign(),getCacheDir());
-                    runOnUiThread(()->toast(s("Project ZIP exported.","项目 ZIP 已导出。")));
-                } catch(Exception e) { runOnUiThread(()->toast(s("Export failed. Check permissions and storage.","导出失败，请检查权限和存储空间。"))); }
-            });
-        }
+        if(ProjectExportAction.result(this,request,result,data))return;
+        intake.result(request,result,data);
     }
 }

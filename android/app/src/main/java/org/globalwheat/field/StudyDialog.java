@@ -24,12 +24,12 @@ final class StudyDialog {
         EditText code = a.field(panel,project ? a.s("Experiment ID","试验 ID") : a.s("Session ID","批次 ID"),
                 existing,InputType.TYPE_CLASS_TEXT);
         if (suggestId) {
-            code.setHint(initial.trim().isEmpty() ? a.s("Suggested from the name","根据名称生成") : TraceIds.suggest(initial));
+            code.setHint(initial.trim().isEmpty() ? a.s("Suggested from the name","根据名称生成") : a.db.suggestStudyCode(project,a.project,id,initial));
             panel.addView(a.text(a.s("Enter your existing ID, or use the suggested ID.","可输入已有 ID，也可使用建议的 ID。"),14,FieldActivity.GRAY,false));
             name.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
                 public void onTextChanged(CharSequence s,int start,int before,int count) {
-                    if (s.length()>0) code.setHint(TraceIds.suggest(s.toString()));
+                    if (s.length()>0) code.setHint(a.db.suggestStudyCode(project,a.project,id,s.toString()));
                 }
                 public void afterTextChanged(Editable s) {}
             });
@@ -59,7 +59,6 @@ final class StudyDialog {
             try { point=coordinates.read(a.chinese); } catch(IllegalArgumentException invalid) { return; }
             String identifier = code.getText().toString().trim();
             try {
-                if(identifier.isEmpty() && suggestId) identifier=code.getHint().toString();
                 String sessionCode=firstSession==null?null:firstSession.getText().toString().trim();
                 if(firstSession!=null && sessionCode.isEmpty() && firstSession.getHint()!=null) sessionCode=firstSession.getHint().toString();
                 long saved = project ? a.db.project(id,label,identifier,point,sessionCode)

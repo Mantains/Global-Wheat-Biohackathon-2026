@@ -13,6 +13,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.StandardCopyOption;
 
 /** The gallery owns the unmodified camera bytes. Store owns only normalized analysis copies. */
 final class OriginalAlbum {
@@ -41,10 +43,6 @@ final class OriginalAlbum {
         info.inJustDecodeBounds=true;
         BitmapFactory.decodeFile(file.getPath(),info);
         return info.outWidth>0 && info.outHeight>0;
-    }
-
-    static Uri publish(Context context,File file) throws IOException {
-        return publish(context,file,file.getName());
     }
 
     static Uri publish(Context context,File file,String displayName) throws IOException {
@@ -78,15 +76,34 @@ final class OriginalAlbum {
     private static Uri publishLegacy(Context context,File file,String displayName) throws IOException {
         File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),"WheatField");
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Cannot create album");
-        File target=new File(dir,displayName);
+        File target;
         File tmp=File.createTempFile(".writing_",".tmp",dir);
         try {
             try(OutputStream out=Files.newOutputStream(tmp.toPath())) {
                 if(Files.copy(file.toPath(),out)!=file.length())throw new IOException("Incomplete original");
             }
-            Files.move(tmp.toPath(),target.toPath());
+            target=moveToAvailableName(tmp,dir,displayName);
         } finally { tmp.delete(); }
         MediaScannerConnection.scanFile(context,new String[]{target.getPath()},new String[]{"image/jpeg"},null);
         return Uri.fromFile(target);
     }
+
+    // Reserve a new path atomically before moving complete bytes into place on Android 9.
+    static File moveToAvailableName(File staged,File directory,String name) throws IOException {
+        String stem=name.substring(0,name.length()-4);
+        for(int ordinal=1;;ordinal++) {
+            File target=new File(directory,ordinal==1 ? name : stem+"-"+ordinal+".jpg");
+            try { Files.createFile(target.toPath()); }
+            catch(FileAlreadyExistsException occupied) { continue; }
+            try {
+                Files.move(staged.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
+                return target;
+            } catch(IOException failure) {
+                try { Files.deleteIfExists(target.toPath()); }
+                catch(IOException cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+        }
+    }
+
 }

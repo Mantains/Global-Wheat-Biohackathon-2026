@@ -8,10 +8,11 @@ import java.util.*;
 
 /** Framework-only checks, using a private in-memory database and nonexistent UUID file names. */
 public class LibraryChecks extends Instrumentation {
-    private boolean testGallery;
+    private boolean testGallery, folderExportOnly;
     private boolean testSettings, uiEvidence;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        folderExportOnly=args!=null && "true".equals(args.getString("folderExportOnly"));
         testGallery=args!=null && "true".equals(args.getString("gallery"));
         testSettings=args!=null && "true".equals(args.getString("settings"));
         uiEvidence=args!=null && "true".equals(args.getString("uiEvidence"));
@@ -20,6 +21,12 @@ public class LibraryChecks extends Instrumentation {
     @Override public void onStart() {
         Bundle report=new Bundle();
         try {
+            if (folderExportOnly) {
+                ProjectExportFilesChecks.verify(getTargetContext(),uiEvidence);
+                report.putString("folderExport",android.os.Build.VERSION.SDK_INT >= 29 ? "passed" : "fixture requires Android 10");
+                finish(-1,report);
+                return;
+            }
             verify(getTargetContext());
             report.putString("library","passed");
             TraceChecks.verify(getTargetContext());
@@ -27,6 +34,8 @@ public class LibraryChecks extends Instrumentation {
             report.putString("trace","passed");
             FieldSamplingChecks.verify(getTargetContext());
             report.putString("fieldSampling","passed");
+            ProjectExportFilesChecks.verify(getTargetContext(),uiEvidence);
+            if (android.os.Build.VERSION.SDK_INT >= 29) report.putString("folderExport","passed");
             if(testGallery) {
                 GalleryChecks.verify(getTargetContext());
                 report.putString("gallery","passed");
@@ -37,7 +46,7 @@ public class LibraryChecks extends Instrumentation {
             }
             finish(-1,report);
         }
-        catch(Throwable e){report.putString("failure",e.toString());finish(0,report);}
+        catch(Throwable e){android.util.Log.e("WheatFieldChecks","Instrumentation failure",e);report.putString("failure",e.toString());finish(0,report);}
     }
     static void check(boolean value){if(!value)throw new AssertionError();}
     private static void verifyUpgrade(Context context) {

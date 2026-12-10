@@ -1,12 +1,16 @@
 package org.globalwheat.field;
 
+import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.ParcelFileDescriptor;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inspector.WindowInspector;
+import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.TextView;
 import java.util.concurrent.FutureTask;
@@ -47,11 +51,40 @@ final class SettingsMirrorChecks {
             });
             test.runOnMainSync(check);
             check.get();
+            verifyExportPicker(test,a);
             PreflightChecks.verify(test, a, evidence);
             ReviewScreenChecks.verify(test, a, evidence);
         } finally {
             test.runOnMainSync(a::finish);
         }
+    }
+
+    /** Opening the export action requests one folder. Cancel it without reading or exporting field data. */
+    private static void verifyExportPicker(Instrumentation test, MainActivity a) throws Exception {
+        IntentFilter filter=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        Instrumentation.ActivityMonitor picker=test.addMonitor(filter,
+                new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null),true);
+        try {
+            test.runOnMainSync(a.library::projectActions);
+            test.waitForIdleSync();
+            FutureTask<Void> open=new FutureTask<>(()->{
+                String title=a.s("Export project","导出项目");
+                View item=findText(windowContaining(title),title);
+                View ancestor=(View)item.getParent();
+                while(ancestor!=null && !(ancestor instanceof AdapterView<?>)) ancestor=(View)ancestor.getParent();
+                require(ancestor!=null,"Missing project actions list");
+                AdapterView<?> list=(AdapterView<?>)ancestor;
+                int position=list.getPositionForView(item);
+                require(list.performItemClick(item,position,list.getItemIdAtPosition(position)),
+                        "Export project did not open the picker");
+                return null;
+            });
+            test.runOnMainSync(open);
+            open.get();
+            test.waitForIdleSync();
+            require(picker.getHits()==1 && a.exportProject==a.project,
+                    "Library must export the selected project using the folder picker");
+        } finally { test.removeMonitor(picker); }
     }
 
     private static View windowContaining(String label) {

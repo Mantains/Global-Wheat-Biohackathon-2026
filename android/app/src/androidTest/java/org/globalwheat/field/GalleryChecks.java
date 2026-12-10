@@ -19,7 +19,7 @@ final class GalleryChecks {
     static void verify(Context context) throws Exception {
         if(Build.VERSION.SDK_INT<29)throw new UnsupportedOperationException("Requires Android 10+");
         File file=OriginalAlbum.begin(context);
-        Uri published=null;
+        Uri published=null,duplicate=null;
         try(Store db=new Store(context.getApplicationContext(),null)) {
             try {
                 Uri camera=FileProvider.getUriForFile(context,context.getPackageName()+".photos",file);
@@ -32,17 +32,27 @@ final class GalleryChecks {
                     jpeg.writeTo(out);
                 }
                 check(!Arrays.asList(OriginalAlbum.pending(context)).contains(file));
-                String stem=TraceIds.imageStem("DEMO","Morning","001",java.util.UUID.randomUUID().toString());
+                String stem=TraceIds.pendingStem("DEMO","Morning","001",java.util.UUID.randomUUID().toString());
                 file=OriginalAlbum.confirm(file,stem);
                 check(file.getName().equals(stem+".jpg"));
                 check(Arrays.asList(OriginalAlbum.pending(context)).contains(file));
-                published=OriginalAlbum.publish(context,file);
+                String visibleName=TraceIds.imageStem("DEMO","Morning","001",1)+".jpg";
+                published=OriginalAlbum.publish(context,file,visibleName);
+                File secondFile=OriginalAlbum.begin(context);
+                try {
+                    Bitmap secondImage=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888);
+                    try(OutputStream out=java.nio.file.Files.newOutputStream(secondFile.toPath())) {
+                        check(secondImage.compress(Bitmap.CompressFormat.JPEG,90,out));
+                    } finally { secondImage.recycle(); }
+                    duplicate=OriginalAlbum.publish(context,secondFile,visibleName);
+                    check(!published.equals(duplicate));
+                } finally { secondFile.delete(); }
                 try(Cursor row=context.getContentResolver().query(published,new String[]{
                         MediaStore.Images.Media.RELATIVE_PATH,MediaStore.Images.Media.IS_PENDING,
                         MediaStore.Images.Media.DISPLAY_NAME},null,null,null)) {
                     check(row!=null && row.moveToFirst());
                     check("Pictures/WheatField/".equals(row.getString(0)) && row.getInt(1)==0);
-                    check(file.getName().equals(row.getString(2)));
+                    check(row.getString(2).startsWith("WheatField_DEMO_Morning_001_#1"));
                 }
                 long session=db.sessions(1).keySet().iterator().next();
                 OriginalLink link = OriginalLink.retain(context, published, false);
@@ -92,6 +102,7 @@ final class GalleryChecks {
                 }
             } finally {
                 file.delete();
+                if(duplicate!=null)check(context.getContentResolver().delete(duplicate,null,null)==1);
                 if(published!=null)check(context.getContentResolver().delete(published,null,null)==1);
                 if(!db.photos(1).isEmpty())db.delete(db.photos(1));
             }

@@ -53,12 +53,25 @@ final class Store extends SQLiteOpenHelper {
 
     String projectCode(long id) { return scope("projects",id).code(); }
     String sessionCode(long id) { return scope("sessions",id).code(); }
+    String suggestStudyCode(boolean project,long parent,long id,String name) {
+        String base=TraceIds.suggest(name);
+        String sql=project ? "SELECT 1 FROM projects WHERE field_code=? AND id!=?"
+                : "SELECT 1 FROM sessions WHERE field_code=? AND id!=? AND project=?";
+        for(int ordinal=1;;ordinal++) {
+            String choice=ordinal==1 ? base : base+"-"+ordinal;
+            String[] arguments=project ? new String[]{choice,""+id} : new String[]{choice,""+id,""+parent};
+            try(Cursor existing=getReadableDatabase().rawQuery(sql,arguments)) {
+                if(!existing.moveToFirst()) return choice;
+            }
+        }
+    }
+
     boolean projectCodeLocked(long id) { return scope("projects",id).locked(); }
     boolean sessionCodeLocked(long id) { return scope("sessions",id).locked(); }
     FieldSite projectSite(long id) { return scope("projects",id).site(); }
     FieldSite sessionSite(long id) { return scope("sessions",id).site(); }
     String pendingImageStem(long project,long session,String plot,String imageId) {
-        return TraceIds.imageStem(projectCode(project),sessionCode(session),plot,imageId);
+        return TraceIds.pendingStem(projectCode(project),sessionCode(session),plot,imageId);
     }
 
     private static void putSite(ContentValues values, FieldSite site) {
@@ -110,7 +123,9 @@ final class Store extends SQLiteOpenHelper {
     synchronized long session(long project,long id,String name,String sessionId,FieldSite site) {
         ContentValues values=new ContentValues();
         values.put("name",name);values.put("project",project);
-        values.put("field_code",TraceIds.code(sessionId,name));
+        String code=sessionId==null || sessionId.trim().isEmpty()
+                ? suggestStudyCode(false,project,id,name) : TraceIds.code(sessionId,name);
+        values.put("field_code",code);
         putSite(values,site);
         if(id==0)return getWritableDatabase().insertOrThrow("sessions",null,values);
         getWritableDatabase().update("sessions",values,"id=? AND project=?",new String[]{""+id,""+project});
@@ -192,7 +207,9 @@ final class Store extends SQLiteOpenHelper {
     synchronized long project(long id,String name,String experimentId,FieldSite site,String firstSessionCode) {
         ContentValues values = new ContentValues();
         values.put("name",name);
-        values.put("field_code",TraceIds.code(experimentId,name));
+        String code=experimentId==null || experimentId.trim().isEmpty()
+                ? suggestStudyCode(true,0,id,name) : TraceIds.code(experimentId,name);
+        values.put("field_code",code);
         putSite(values,site);
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
@@ -471,7 +488,7 @@ final class Store extends SQLiteOpenHelper {
         try (Cursor row=getReadableDatabase().rawQuery(
                 "SELECT t.context FROM photos p JOIN capture_traces t ON t.capture=COALESCE(p.capture_id,p.id) "
                         + "WHERE p.original_uri=? LIMIT 1", new String[]{Uri.fromFile(pending).toString()})) {
-            return row.moveToFirst() ? CaptureTrace.read(row.getString(0)).imageStem()+".jpg" : pending.getName();
+            return row.moveToFirst() ? CaptureTrace.read(row.getString(0)).imageStem()+".jpg" : TraceIds.unfiledAlbumName(pending.getName());
         }
     }
 

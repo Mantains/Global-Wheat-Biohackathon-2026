@@ -74,7 +74,7 @@ final class Library {
             switch(i){
                 case 0 -> a.newProject();
                 case 1 -> a.editProject(false);
-                case 2 -> a.export();
+                case 2 -> ProjectExportAction.chooseFolder(a);
                 case 3 -> deleteProject();
             }
         }).setNegativeButton(s("Cancel","取消"),null).show();

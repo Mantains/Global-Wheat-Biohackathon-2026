@@ -40,7 +40,7 @@ final class TraceChecks {
                 try { db.session(project,session,"Later","New-session"); throw new AssertionError("Replaced a used session ID"); }
                 catch (android.database.sqlite.SQLiteConstraintException expected) { /* likewise for the session */ }
                 String stem=trace.imageStem();
-                LibraryChecks.check(trace.captureNumber()==1 && stem.contains("_#1_") && !stem.contains("/"));
+                LibraryChecks.check(trace.captureNumber()==1 && stem.endsWith("_#1") && !stem.contains("/"));
                 db.note(photo.id(),"Reviewed");
                 photo=db.find(photo.id());
                 long rerun=db.rerun(photo,Parameters.legacyProfile(),null);

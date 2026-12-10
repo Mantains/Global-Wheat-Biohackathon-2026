@@ -5,7 +5,11 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Instant;
+import java.text.Normalizer;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.zip.*;
 import org.json.*;
 
@@ -33,11 +37,17 @@ final class Export {
         boolean workflows=false;
         boolean profiles=false, gwhsProfiles=false;
         StringBuilder gwhs = new StringBuilder("photo_id,structure_idx,structure,structure_score,symptom_idx,symptom,symptom_score,match_status,mask_iou,area_px\r\n");
+        Map<String,Integer> preferredNames=new HashMap<>();
+        for(Store.Photo photo : photos)
+            preferredNames.merge(filenameKey(photo.exportImageName()),1,Integer::sum);
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(stream))) {
             if (fieldDesign != null) entry(zip,"field_design.csv",fieldDesign.getBytes(StandardCharsets.UTF_8));
             for (Store.Photo p : photos) {
                 CaptureTrace trace = p.trace();
-                String image = "photos/" + p.exportImageName();
+                String preferredName = p.exportImageName();
+                String fileName = preferredNames.get(filenameKey(preferredName)) > 1
+                        ? trace.imageStem() + "_photo-" + p.id() + ".jpg" : preferredName;
+                String image = "photos/" + fileName;
                 String rawResult = "photos/" + p.id() + ".json";
                 rows.append(csv(project)).append(',').append(p.id()).append(',').append(Instant.ofEpochMilli(p.stamp()))
                     .append(',').append(csv(p.note())).append(',').append(p.model()).append(',').append(p.state())
@@ -128,6 +138,10 @@ final class Export {
             entry(zip,"objects.csv",items.toString().getBytes(StandardCharsets.UTF_8));
         }
     }
+    private static String filenameKey(String name) {
+        return Normalizer.normalize(name.toLowerCase(Locale.ROOT),Normalizer.Form.NFC);
+    }
+
     private static void appendTrace(StringBuilder rows, Store.Photo p, String image, String raw) {
         CaptureTrace trace=p.trace();
         CaptureMetadata capture=trace.metadata();

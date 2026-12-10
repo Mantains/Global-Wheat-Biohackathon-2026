@@ -1,6 +1,8 @@
 # Read a WheatField project export
 
-Choose **Library → Project actions → Export project**. The ZIP covers all records currently filed in the project, including waiting, failed and repeated analyses. Start with `records.csv`, then open the image named in `image_path`. To compare predictions, select a completed run and join the relevant results table using its record ID.
+Choose **Library → Project actions → Export project**, then select a writable destination folder in the Android file picker. In that folder WheatField writes both a ZIP and a directory with the same base name, such as `WheatField_Trial-A_20261210-153000.zip` and `WheatField_Trial-A_20261210-153000/`. Open the directory to inspect the CSVs, photos and results. Share the ZIP to send the same files together. Allow space for both copies. Each export covers all records currently filed in the project, including waiting, failed and repeated analyses. Start with `records.csv`, then open the image named in `image_path`. To compare predictions, select a completed run and join the relevant results table using its record ID.
+
+The table below uses paths relative to either copy. Photo names are for reading in the field. Use the exact `image_path` to locate a JPEG, and use the permanent `image_id` in the table for cross-run joins. Older experiment or session codes can contain a generated suffix. The visible capture label omits recognized machine suffixes, while `capture_experiment_id` and `capture_session_code` preserve the complete values.
 
 ## Files and relationships
 
@@ -9,7 +11,7 @@ Choose **Library → Project actions → Export project**. The ZIP covers all re
 | `field_design.csv` | Every project export | Current sampling plan and cumulative acquisition counts. A session without a plan has a row with blank plot fields. |
 | `records.csv` | Always | One row per analysis record, including each rerun. An empty project has a header only. |
 | `objects.csv` | Always | One row per object in a completed record's main response. A class mask can also be an object. |
-| `photos/<image name>.jpg` | Every record | Upright, cropped and resized analysis JPEG. A rerun adds `_run-<id>` to the filename. Available capture time and camera GPS are embedded in EXIF. The source image in the phone gallery stays separate from the ZIP. |
+| `photos/<image name>.jpg` | Every record | Upright, cropped and resized analysis JPEG. A rerun adds `_run-<id>` to the filename. A name collision can add a local numeric suffix. Available capture time and camera GPS are embedded in EXIF. The source image in the phone gallery stays separate from the ZIP. |
 | `photos/<id>.json` | Completed records | Main gateway response, including available object masks, warnings and model-specific fields such as count, features or answers. |
 | `gwhs_spikelets.csv` and `profiles/<id>/{structure,symptom,summary}.json` | GWHS full profile | CSV rows and local summary require a completed run. Each saved raw pass is also exported for an interrupted run. |
 | `spikelets.csv` and `profiles/<id>/{spikelets,development,health,symptoms,spots,peduncle,heads,terminal,summary}.json` | SPROUT full profile | Eight named raw passes and a local summary. Each available pass is included. CSV rows and summary require completion. |

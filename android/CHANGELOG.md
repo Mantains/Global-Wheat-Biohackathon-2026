@@ -4,6 +4,11 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.14.1 (build 23)
+
+- Choose a destination folder once to save both a project ZIP and a matching folder you can browse.
+- Read photo titles and new image filenames without random IDs. Use the permanent image ID in the exported tables to link analyses.
+
 ## 1.14.0 (build 22)
 
 - Identify a photo by its experiment, session, plot and capture number on record cards and in exports. Repeat analyses keep the same photo label.

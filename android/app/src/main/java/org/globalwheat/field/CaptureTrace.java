@@ -7,13 +7,16 @@ import org.json.JSONObject;
 record CaptureTrace(String imageId, String projectId, String sessionId, String plotId,
                     FieldSite projectSite, FieldSite sessionSite, FieldSite plotSite, FieldSite imageSite,
                     CaptureMetadata metadata, String origin, String note, long captureNumber) {
-    String displayLabel() { return TraceIds.displayLabel(projectId,sessionId,plotId,captureNumber,imageId); }
+    String displayLabel() { return TraceIds.displayLabel(projectId,sessionId,plotId,captureNumber); }
     CaptureTrace numbered(long number) {
         return new CaptureTrace(imageId,projectId,sessionId,plotId,projectSite,sessionSite,plotSite,imageSite,
                 metadata,origin,note,number);
     }
     String plotUid() { return TraceIds.plotUid(projectId,sessionId,plotId); }
-    String imageStem() { return TraceIds.imageStem(projectId,sessionId,plotId,imageId,captureNumber); }
+    String imageStem() {
+        String stem=TraceIds.imageStem(projectId,sessionId,plotId,captureNumber);
+        return captureNumber>0 ? stem : stem+"_unnumbered";
+    }
     FieldSite site() { return imageSite != null ? imageSite : plotSite != null ? plotSite : sessionSite != null ? sessionSite : projectSite; }
     String siteLevel() {
         if (imageSite != null) return "image";
