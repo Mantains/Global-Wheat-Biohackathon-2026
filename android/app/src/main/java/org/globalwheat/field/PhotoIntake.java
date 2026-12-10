@@ -190,7 +190,7 @@ final class PhotoIntake {
             Location recentFix=a.captureFix(cameraReturnedAt);
             if(recentFix!=null) cameraFix=recentFix;
             if(!a.prefs.getBoolean(FieldLocation.ENABLED,false) || !a.hasLocationPermission()) cameraFix=null;
-            try { cameraFile=OriginalAlbum.confirm(cameraFile,a.db.imageStem(project,session,ticket.plot(),token)); }
+            try { cameraFile=OriginalAlbum.confirm(cameraFile,a.db.pendingImageStem(project,session,ticket.plot(),token)); }
             catch(IOException e) { a.toast(s("Cannot prepare the original. Check storage.","无法准备原图，请检查存储空间。")); clear(); return; }
             pending.add(FileProvider.getUriForFile(a,a.getPackageName()+".photos",cameraFile).toString());
         } else if (data != null) {
@@ -213,8 +213,17 @@ final class PhotoIntake {
         if(inherited==null) inherited=a.db.projectSite(project);
         Intent preview=new Intent(a,PreflightActivity.class).setData(Uri.parse(pending.get(0)))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .putExtra("zh",a.chinese).putExtra("plot",FieldPlan.number(ticket.plot(),ticket.metadata())).putExtra("edge",processing.longEdge())
+                .putExtra("zh",a.chinese).putExtra("plot",ticket.plot())
+                .putExtra("position",FieldPlan.position(ticket.plot(),ticket.metadata(),a.chinese))
+                .putExtra("cameraPhoto",cameraFile!=null)
+                .putExtra("locationEnabled",a.prefs.getBoolean(FieldLocation.ENABLED,false))
+                .putExtra("captureTime",cameraReturnedAt).putExtra("captureFix",cameraFix)
+                .putExtra("edge",processing.longEdge())
                 .putExtra("quality",processing.quality());
+        if(!ticket.plot().isEmpty()) {
+            int captured=FieldRoute.count(a.db.getReadableDatabase(),session,ticket.plot());
+            preview.putExtra("plotSaved",captured).putExtra("plotTarget",FieldPlan.target(ticket.metadata()));
+        }
         if(inherited!=null) preview.putExtra("inheritedSite",inherited.latitude()+", "+inherited.longitude());
         a.startActivityForResult(preview,PREFLIGHT);
     }
@@ -259,7 +268,7 @@ final class PhotoIntake {
         note=""; imageSite=null; cameraReturnedAt=0; cameraFix=null;
     }
     private Uri publish(File file) {
-        try { return OriginalAlbum.publish(a,file); }
+        try { return OriginalAlbum.publish(a,file,a.db.albumDisplayName(file)); }
         catch(IOException | RuntimeException e) { return null; }
     }
     void retry() {

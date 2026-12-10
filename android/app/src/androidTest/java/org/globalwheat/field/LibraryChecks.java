@@ -23,6 +23,7 @@ public class LibraryChecks extends Instrumentation {
             verify(getTargetContext());
             report.putString("library","passed");
             TraceChecks.verify(getTargetContext());
+            CaptureNumberChecks.verify(getTargetContext());
             report.putString("trace","passed");
             FieldSamplingChecks.verify(getTargetContext());
             report.putString("fieldSampling","passed");

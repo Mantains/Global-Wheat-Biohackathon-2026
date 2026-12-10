@@ -2,6 +2,9 @@ package org.globalwheat.field;
 
 import android.view.View;
 import android.content.Intent;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.location.Location;
 import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
 import android.graphics.Rect;
@@ -52,9 +55,10 @@ public final class PreflightActivity extends FieldActivity {
                             d.setTargetSize(Math.max(1,(int)Math.round(size[0]*scale)), Math.max(1,(int)Math.round(size[1]*scale)));
                             d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                         });
+                String gps=captureGps(args);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) { preview.recycle(); return; }
-                    render(preview, size[0], size[1], state == null || state.getBoolean("advance",true));
+                    render(preview, size[0], size[1], state == null || state.getBoolean("advance",true),gps);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> { if (!isDestroyed()) { Toast.makeText(this,s("Cannot read this photo.","无法读取此照片。"),Toast.LENGTH_LONG).show(); finish(); } });
@@ -62,7 +66,34 @@ public final class PreflightActivity extends FieldActivity {
         });
     }
 
-    private void render(Bitmap preview, int w, int h, boolean step) {
+    /** Use the shutter-time fix or original camera EXIF. Gallery imports have no app capture fix. */
+    private String captureGps(Intent args) {
+        boolean camera=args.getBooleanExtra("cameraPhoto",false);
+        boolean granted=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+        boolean enabled=args.getBooleanExtra("locationEnabled",false);
+        CaptureMetadata metadata=CaptureMetadata.unknown();
+        if (camera && granted) {
+            Location fix=enabled ? args.getParcelableExtra("captureFix") : null;
+            metadata=PhotoMetadataReader.read(this,args.getData(),true,args.getLongExtra("captureTime",0),fix);
+        }
+        return gpsLabel(camera,granted,enabled,metadata,zh);
+    }
+
+    static String gpsLabel(boolean camera,boolean granted,boolean enabled,CaptureMetadata metadata,boolean chinese) {
+        String label=chinese ? "拍摄 GPS · " : "Capture GPS · ";
+        if(!camera) return label+(chinese ? "缺失（相册导入）" : "Missing (gallery import)");
+        if(!granted) return label+(chinese ? "缺失（无定位权限）" : "Missing (no permission)");
+        if(metadata.latitude()!=null) {
+            String point=String.format(Locale.ROOT,"%.6f°, %.6f°",metadata.latitude(),metadata.longitude());
+            String accuracy=metadata.accuracyMeters()==null ? "" : String.format(Locale.ROOT," ± %.1f m",metadata.accuracyMeters());
+            return label+point+accuracy;
+        }
+        if(!enabled) return label+(chinese ? "缺失（拍摄定位已关闭）" : "Missing (location off)");
+        return label+(chinese ? "缺失（未取得定位）" : "Missing (no fix)");
+    }
+
+    private void render(Bitmap preview, int w, int h, boolean step, String gps) {
         LinearLayout root = column();
         root.setBackgroundColor(PAPER);
         fitSystemBars(root);
@@ -75,13 +106,6 @@ public final class PreflightActivity extends FieldActivity {
         gap(header, 9);
         flex(header, text(s("Prepare photo","照片预检"), 22, INK, true));
         String plot = getIntent().getStringExtra("plot");
-        if (plot != null && !plot.isEmpty()) {
-            TextView assignment = text(s("Plot ","小区 ") + plot, 14, GREEN, true);
-            assignment.setMaxWidth(dp(124));
-            round(assignment, MINT, 8);
-            pad(assignment, 10, 5);
-            header.addView(assignment);
-        }
         root.addView(header);
 
         ScrollView scroll = new ScrollView(this);
@@ -89,6 +113,16 @@ public final class PreflightActivity extends FieldActivity {
         pad(body, 16, 12);
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        String position=getIntent().getStringExtra("position");
+        if (position==null && plot!=null) position=FieldPlan.position(plot,"",zh);
+        if (position==null || position.isEmpty()) position=s("Plot unassigned","未分配小区");
+        if(getIntent().hasExtra("plotTarget")) {
+            int saved=getIntent().getIntExtra("plotSaved",0), target=getIntent().getIntExtra("plotTarget",1);
+            position+=" · "+saved+"/"+target+s(" photos saved"," 张已保存");
+        }
+        body.addView(text(position,16,GREEN,true));
+        body.addView(text(gps,14,GRAY,false));
+        gap(body,8);
         body.addView(text(s("Crop region","裁剪区域"), 20, INK, true));
         body.addView(text(s("Original ","原图 ") + w + " × " + h + " px", 14, GRAY, false));
         gap(body, 8);

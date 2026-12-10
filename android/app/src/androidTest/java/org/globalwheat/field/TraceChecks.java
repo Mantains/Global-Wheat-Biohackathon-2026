@@ -39,8 +39,8 @@ final class TraceChecks {
                 catch (android.database.sqlite.SQLiteConstraintException expected) { /* source ID is already in use */ }
                 try { db.session(project,session,"Later","New-session"); throw new AssertionError("Replaced a used session ID"); }
                 catch (android.database.sqlite.SQLiteConstraintException expected) { /* likewise for the session */ }
-                String stem=db.imageStem(project,session,plot.plot(),token);
-                LibraryChecks.check(stem.equals(trace.imageStem()) && !stem.contains("/"));
+                String stem=trace.imageStem();
+                LibraryChecks.check(trace.captureNumber()==1 && stem.contains("_#1_") && !stem.contains("/"));
                 db.note(photo.id(),"Reviewed");
                 photo=db.find(photo.id());
                 long rerun=db.rerun(photo,Parameters.legacyProfile(),null);
@@ -92,6 +92,8 @@ final class TraceChecks {
                 LibraryChecks.check(row.get("image_id").equals(token) && row.get("image_latitude").equals("-8.0"));
                 LibraryChecks.check(row.get("captured_utc").equals("2025-03-05T06:07:08.123Z") && row.get("field_latitude").equals("-9.0"));
                 LibraryChecks.check(row.get("capture_note").equals("Yellow, rolled leaves") && row.get("note").equals(photo.note()));
+                LibraryChecks.check(row.get("capture_sequence").equals("1"));
+                LibraryChecks.check(row.get("capture_label").equals(photo.trace().displayLabel()));
                 byte[] download=entries.get(row.get("image_path"));
                 LibraryChecks.check(row.get("source_local_time").equals("2025:03:05 15:07:08"));
                 LibraryChecks.check(row.get("original_sha256").equals(digest(Files.readAllBytes(original.toPath()))));

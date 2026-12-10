@@ -106,7 +106,7 @@ final class Library {
             }
             List<Photo> scope=new ArrayList<>();
             for(Photo p:a.photos)if(p.session()==session && (kind.isEmpty() || kind.equals(p.kind())))scope.add(p);
-            a.block(a.text(scope.size()+s(" records  ·  Check rows to move or delete"," 条记录  ·  勾选后移动或删除"),14,GRAY,false),10);
+            a.block(a.text(scope.size()+s(scope.size()==1?" record":" records"," 条记录")+s("  ·  Check rows to move or delete","  ·  勾选后移动或删除"),14,GRAY,false),10);
             a.records(false,scope);
             return;
         }
@@ -161,9 +161,9 @@ final class Library {
     }
     void actions(Photo p) {
         String[] names={s("Edit notes","编辑备注"),s("Move to project / session","移动到项目或批次"),s("Delete record","删除记录")};
-        new AlertDialog.Builder(a).setTitle(s("Record #","记录 #")+p.id())
+        new AlertDialog.Builder(a).setTitle(p.trace().displayLabel())
             .setItems(names,(d,i)->{
-                if(i==0)a.edit(s("Record notes","记录备注"),p.note(),note->{a.db.note(p.id(),note);a.draw(true);});
+                if(i==0)a.editNote(p);
                 if(i==1)move(Collections.singletonList(p));
                 if(i==2)delete(Collections.singletonList(p));
             }).show();
@@ -240,7 +240,7 @@ final class Library {
             .setPositiveButton(s("Delete project","删除项目"),(d,w)->{
                 long next=a.db.deleteProject(id,items,sessions);
                 if(next==0){busy();return;}
-                for(Photo p:items)cache.remove(p.id());
+                for(Photo p:items)cache.remove(p.file());
                 a.prefs.edit().remove("session."+id).apply();
                 a.detail=0;a.switchTo(next);
                 a.toast(s("Project deleted","项目已删除"));
@@ -318,10 +318,10 @@ final class Library {
         });
     }
     void delete(List<Photo> chosen) {
-        String title=chosen.size()==1?s("Delete record #","删除记录 #")+chosen.get(0).id()+"?":s("Delete records","删除记录")+" ("+chosen.size()+")?";
+        String title=chosen.size()==1?s("Delete record ","删除记录 ")+chosen.get(0).trace().displayLabel()+"?":s("Delete records","删除记录")+" ("+chosen.size()+")?";
         new AlertDialog.Builder(a).setTitle(title).setMessage(s("Deletes the app’s photos and all their results permanently. Gallery originals are kept.","将永久删除应用内的照片及对应的全部结果，保留相册原图。"))
             .setNegativeButton(s("Cancel","取消"),null).setPositiveButton(s("Delete","删除"),(d,w)->{
-                if(a.db.delete(chosen)){for(Photo p:chosen)cache.remove(p.id());changed();}
+                if(a.db.delete(chosen)){for(Photo p:chosen)cache.remove(p.file());changed();}
                 else busy();
             }).show();
     }

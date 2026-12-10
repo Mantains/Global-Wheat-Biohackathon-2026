@@ -25,7 +25,7 @@ final class Export {
 
     static void write(OutputStream stream, String project, List<Store.Photo> photos, String fieldDesign,File cacheDirectory) throws Exception {
         StringBuilder rows = new StringBuilder("\ufeffproject,id,added_utc,note,model,state,width,height,instances,error,target,parameters_json,session_id,session,analyzed_utc,processing_mode,max_long_edge,jpeg_quality,estimated_count,capture_id,plot_id,plot_number,plot_metadata_json,source_width,source_height,crop_left,crop_top,crop_right,crop_bottom," +
-                "experiment_id,session_code,capture_experiment_id,capture_session_code,plot_uid,image_id,image_path,raw_result_path,context_origin,capture_note,captured_utc,capture_time_source,image_latitude,image_longitude,image_location_source,image_location_accuracy_m,image_location_utc,project_latitude,project_longitude,session_latitude,session_longitude,plot_latitude,plot_longitude,image_site_latitude,image_site_longitude,field_latitude,field_longitude,field_location_level,source_local_time,original_sha256,normalized_sha256,exported_jpeg_sha256\r\n");
+                "experiment_id,session_code,capture_experiment_id,capture_session_code,plot_uid,image_id,image_path,raw_result_path,context_origin,capture_note,captured_utc,capture_time_source,image_latitude,image_longitude,image_location_source,image_location_accuracy_m,image_location_utc,project_latitude,project_longitude,session_latitude,session_longitude,plot_latitude,plot_longitude,image_site_latitude,image_site_longitude,field_latitude,field_longitude,field_location_level,source_local_time,original_sha256,normalized_sha256,exported_jpeg_sha256,capture_sequence,capture_label\r\n");
         StringBuilder items = new StringBuilder("photo_id,idx,x,y,width,height,score,area_px,category\r\n");
         StringBuilder traits=new StringBuilder(Profile.csvHeader());
         StringBuilder spikes = new StringBuilder("capture_id,record_id,spike_id,detector_idx,x,y,width,height,score,crop_left,crop_top,crop_width,crop_height,state,spikelets\r\n");
@@ -37,7 +37,7 @@ final class Export {
             if (fieldDesign != null) entry(zip,"field_design.csv",fieldDesign.getBytes(StandardCharsets.UTF_8));
             for (Store.Photo p : photos) {
                 CaptureTrace trace = p.trace();
-                String image = "photos/" + trace.imageStem() + (p.id() == p.captureId() ? "" : "_run-"+p.id()) + ".jpg";
+                String image = "photos/" + p.exportImageName();
                 String rawResult = "photos/" + p.id() + ".json";
                 rows.append(csv(project)).append(',').append(p.id()).append(',').append(Instant.ofEpochMilli(p.stamp()))
                     .append(',').append(csv(p.note())).append(',').append(p.model()).append(',').append(p.state())
@@ -61,7 +61,9 @@ final class Export {
                 appendTrace(rows,p,image,p.done() ? rawResult : "");
                 rows.append(',').append(csv(trace.metadata().sourceLocalTime()))
                         .append(',').append(ExportJpeg.originalDigest(p.original().digest()))
-                        .append(',').append(hashes.normalized()).append(',').append(hashes.exported()).append("\r\n");
+                        .append(',').append(hashes.normalized()).append(',').append(hashes.exported())
+                        .append(',').append(trace.captureNumber()>0 ? Long.toString(trace.captureNumber()) : "")
+                        .append(',').append(csv(trace.displayLabel())).append("\r\n");
                 if(p.options().perSpike) {
                     workflows=true;
                     if(p.result().isFile()) writeSpikes(zip,p,spikes,children);

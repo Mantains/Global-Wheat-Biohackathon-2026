@@ -8,7 +8,7 @@ public class CaptureTraceTest {
     @Test public void stableFilenameFitsMultilingualFilesystemsAndPreservesTheImageId() {
         String project="示例试验".repeat(35);
         String id="26b41b36-9d8b-43d8-b1e7-aa260b298388";
-        String stem=TraceIds.imageStem(project,"Trial / 01","../../ Plot?1",id);
+        String stem=TraceIds.imageStem(project,"Trial / 01","../../ Plot?1",id,Long.MAX_VALUE);
         assertFalse(stem.contains("/"));
         assertTrue(stem.endsWith(id));
         assertTrue((stem+"_run-1234567890123456789.jpg").getBytes(StandardCharsets.UTF_8).length<=255);
@@ -19,8 +19,10 @@ public class CaptureTraceTest {
     @Test public void aMissingFixStaysMissingAtAPlotWithAReferencePosition() {
         FieldSite known=new FieldSite(0,0);
         CaptureTrace trace=new CaptureTrace("image","project","session","plot",known,null,null,null,
-                CaptureMetadata.unknown(),"at_capture","Curled leaf");
+                CaptureMetadata.unknown(),"at_capture","Curled leaf",1);
         assertEquals(trace,CaptureTrace.read(trace.pack()));
+        assertEquals("project-session-plot-#1",trace.displayLabel());
+        assertEquals("project-session-#1",TraceIds.displayLabel("project","session","",1,"image"));
         assertEquals(known,trace.site());
         assertEquals("project",trace.siteLevel());
         assertNull(trace.metadata().latitude());

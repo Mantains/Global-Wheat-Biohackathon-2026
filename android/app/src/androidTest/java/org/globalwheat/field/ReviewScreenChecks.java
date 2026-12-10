@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.CheckBox;
+import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +58,7 @@ final class ReviewScreenChecks {
                 await(test,a,"0 spikelets");
                 checkLayers(test,a,"Spikelet detections",false,false,false);
                 verifyGwhs(test,a,fixture,trial,uri,evidence);
+                verifyRecordCard(test,a,fixture,uri,evidence);
             } finally {
                 test.runOnMainSync(() -> {
                     a.db=originalDb; a.project=project; a.library.session=session; a.chinese=chinese;
@@ -65,6 +67,42 @@ final class ReviewScreenChecks {
                 fixture.delete(fixture.photos(1));
             }
         } finally { original.delete(); }
+    }
+
+    private static void verifyRecordCard(Instrumentation test, MainActivity a, Store fixture,
+                                         Uri uri, boolean evidence) throws Exception {
+        long project=fixture.project(0,"Wheat experiment","EXP1",null,"Session-1");
+        long session=fixture.sessions(project).keySet().iterator().next();
+        String kind=a.library.kind;
+        try {
+            fixture.getWritableDatabase().execSQL("UPDATE sqlite_sequence SET seq=61 WHERE name='photos'");
+            FieldRoute.install(fixture.getWritableDatabase(),session,java.util.Collections.singletonList(
+                    new FieldPlan.Plot("Plot1","{\"block\":\"B2\",\"plot_number\":\"001\"}")));
+            fixture.add(project,session,uri,Parameters.profile(),ImageSettings.HIGH,OriginalLink.retain(a,uri,false),
+                    null,FieldRoute.current(fixture.getReadableDatabase(),session),false,"record-card",
+                    "Leaf rolling",CaptureMetadata.unknown());
+            Store.Photo photo=fixture.photos(project).get(0);
+            if(photo.id()!=62) throw new AssertionError("Expected a previously used database sequence");
+            test.runOnMainSync(()->{
+                a.review.clear();
+                a.project=project; a.library.session=session; a.library.kind="";
+                a.tab=3; a.detail=0; a.draw(false);
+            });
+            await(test,a,"EXP1-Session-1-Plot1-#1");
+            await(test,a,"Block B2 · Plot 001");
+            await(test,a,"Leaf rolling");
+            FutureTask<Boolean> hierarchy=new FutureTask<>(()->{
+                TextView heading=(TextView)PreflightChecks.find(a.root,"EXP1-Session-1-Plot1-#1");
+                TextView method=(TextView)PreflightChecks.find(a.root,a.analysisMethod(photo)+"  ·  "+a.date(photo));
+                return method!=null && heading.getTextSize()>method.getTextSize();
+            });
+            test.runOnMainSync(hierarchy);
+            if(!hierarchy.get()) throw new AssertionError("Field label should be more prominent than the model");
+            if(evidence) capture(test,a,"record-labels");
+        } finally {
+            a.library.kind=kind;
+            fixture.delete(fixture.photos(project));
+        }
     }
 
     private static void verifyGwhs(Instrumentation test, MainActivity a, Store fixture, long trial,

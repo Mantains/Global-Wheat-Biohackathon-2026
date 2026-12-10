@@ -6,9 +6,14 @@ import org.json.JSONObject;
 /** Immutable capture context shared by an image and subsequent analyses of it. */
 record CaptureTrace(String imageId, String projectId, String sessionId, String plotId,
                     FieldSite projectSite, FieldSite sessionSite, FieldSite plotSite, FieldSite imageSite,
-                    CaptureMetadata metadata, String origin, String note) {
+                    CaptureMetadata metadata, String origin, String note, long captureNumber) {
+    String displayLabel() { return TraceIds.displayLabel(projectId,sessionId,plotId,captureNumber,imageId); }
+    CaptureTrace numbered(long number) {
+        return new CaptureTrace(imageId,projectId,sessionId,plotId,projectSite,sessionSite,plotSite,imageSite,
+                metadata,origin,note,number);
+    }
     String plotUid() { return TraceIds.plotUid(projectId,sessionId,plotId); }
-    String imageStem() { return TraceIds.imageStem(projectId,sessionId,plotId,imageId); }
+    String imageStem() { return TraceIds.imageStem(projectId,sessionId,plotId,imageId,captureNumber); }
     FieldSite site() { return imageSite != null ? imageSite : plotSite != null ? plotSite : sessionSite != null ? sessionSite : projectSite; }
     String siteLevel() {
         if (imageSite != null) return "image";
@@ -19,7 +24,7 @@ record CaptureTrace(String imageId, String projectId, String sessionId, String p
 
     String pack() {
         try {
-            return new JSONObject().put("imageId",imageId).put("project",projectId).put("session",sessionId)
+            return new JSONObject().put("captureNumber",captureNumber).put("imageId",imageId).put("project",projectId).put("session",sessionId)
                     .put("plot",plotId).put("origin",origin).put("note",note).put("capture",metadata.json())
                     .put("projectSite",projectSite == null ? null : projectSite.json())
                     .put("sessionSite",sessionSite == null ? null : sessionSite.json())
@@ -33,11 +38,11 @@ record CaptureTrace(String imageId, String projectId, String sessionId, String p
             JSONObject o = new JSONObject(json);
             return new CaptureTrace(o.getString("imageId"),o.getString("project"),o.getString("session"),
                     o.getString("plot"),FieldSite.read(o.optJSONObject("projectSite")),FieldSite.read(o.optJSONObject("sessionSite")),
-                    FieldSite.read(o.optJSONObject("plotSite")),FieldSite.read(o.optJSONObject("imageSite")),CaptureMetadata.read(o.getJSONObject("capture")),o.getString("origin"),o.optString("note"));
+                    FieldSite.read(o.optJSONObject("plotSite")),FieldSite.read(o.optJSONObject("imageSite")),CaptureMetadata.read(o.getJSONObject("capture")),o.getString("origin"),o.optString("note"),o.optLong("captureNumber"));
         } catch (JSONException e) { throw new IllegalStateException("Unreadable capture metadata",e); }
     }
 
     static CaptureTrace legacy(String imageId,String project,String session,String plot,String plotMetadata) {
-        return new CaptureTrace(imageId,project,session,plot,null,null,FieldSite.fromPlot(plotMetadata),null,CaptureMetadata.unknown(),"legacy_at_upgrade","");
+        return new CaptureTrace(imageId,project,session,plot,null,null,FieldSite.fromPlot(plotMetadata),null,CaptureMetadata.unknown(),"legacy_at_upgrade","",0);
     }
 }

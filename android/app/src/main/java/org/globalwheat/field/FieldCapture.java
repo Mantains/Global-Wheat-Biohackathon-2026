@@ -37,7 +37,7 @@ final class FieldCapture {
         String label;
         if (active) {
             int captured=FieldRoute.count(a.db.getReadableDatabase(),session,t.plot());
-            label=a.s("Plot ","小区 ")+FieldPlan.number(t.plot(),t.metadata())+" · "+captured+"/"+FieldPlan.target(t.metadata())
+            label=FieldPlan.position(t.plot(),t.metadata(),a.chinese)+" · "+captured+"/"+FieldPlan.target(t.metadata())
                     +a.s(" photos"," 张照片");
         } else label=a.s("Sampling complete","采样已完成")+" · "+t.total()+a.s(" plots"," 个小区");
         a.block(a.button(label+"  ›",MainActivity.GREEN,MainActivity.MINT,()->{
@@ -118,7 +118,8 @@ final class FieldCapture {
             FieldRoute.Stop stop=stops.get(i);
             FieldPlan.Plot plot=stop.plot();
             String number=FieldPlan.number(plot.id(),plot.metadata());
-            String name=number.equals(plot.id()) ? number : number+" · "+plot.id();
+            String name=FieldPlan.position(plot.id(),plot.metadata(),a.chinese);
+            if (!number.equals(plot.id())) name+=" · "+plot.id();
             ids[i]=name+" · "+stop.captured()+"/"+plot.target()+a.s(" photos"," 张照片");
         }
         new AlertDialog.Builder(a).setTitle(a.s("Choose plot","选择小区")).setItems(ids,(d,i) -> {

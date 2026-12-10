@@ -51,7 +51,7 @@ final class ProcessingDialog {
                 String message = result;
                 a.runOnUiThread(() -> {
                     if (a.isDestroyed()) return;
-                    for (Photo p : photos) cache.remove(p.id());
+                    for (Photo p : photos) cache.remove(p.file());
                     a.library.selected.clear();
                     a.draw(true);
                     a.toast(message);

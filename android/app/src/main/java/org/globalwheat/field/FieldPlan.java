@@ -16,18 +16,33 @@ public final class FieldPlan {
     }
 
     static String number(String id,String metadata) {
-        if(metadata.isEmpty())return id;
+        String number = fieldValue(metadata,"plot_number");
+        return number.isEmpty() ? id : number;
+    }
+
+    /** The plot number is the printed field label. A replicate does not imply a block. */
+    static String position(String plotId,String metadata,boolean chinese) {
+        if (plotId == null || plotId.isEmpty()) return "";
+        String plot = (chinese ? "小区 " : "Plot ") + number(plotId,metadata);
+        String block = fieldValue(metadata,"block","block_number","block_id");
+        return block.isEmpty() ? plot : (chinese ? "区组 " : "Block ") + block + " · " + plot;
+    }
+
+    private static String fieldValue(String metadata,String... keys) {
+        if (metadata == null || metadata.isEmpty()) return "";
         try {
-            JSONObject fields=new JSONObject(metadata);
-            for(java.util.Iterator<String> names=fields.keys();names.hasNext();) {
-                String name=names.next();
-                if(name.equalsIgnoreCase("plot_number")) {
-                    String value=fields.optString(name,"").trim();
-                    if(!value.isEmpty())return value;
+            JSONObject fields = new JSONObject(metadata);
+            for (String key : keys) {
+                for (Iterator<String> names=fields.keys(); names.hasNext();) {
+                    String name=names.next();
+                    if (name.equalsIgnoreCase(key) && !fields.isNull(name)) {
+                        String value=fields.optString(name).trim();
+                        if (!value.isEmpty()) return value;
+                    }
                 }
             }
         } catch(org.json.JSONException ignored) { /* Historical records may have no field metadata. */ }
-        return id;
+        return "";
     }
 
     static final int MAX_ROWS = 100_000;

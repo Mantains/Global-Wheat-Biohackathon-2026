@@ -51,3 +51,9 @@ Add request serialization and synthetic response tests to ModelCatalogTest. For 
 Each capture owns one immutable acquisition snapshot. Repeated analyses keep the capture reference. Moving a record changes its current filing location and preserves its acquisition context. Schema 6 assigns external IDs to existing projects, sessions and captures; historical acquisition details that cannot be reconstructed stay unknown. A downgraded binary cannot open schema 6. Retain the database and use a forward build signed with the same key for recovery.
 
 Plot progress counts successful acquisitions within the SQLite transaction that saves the record. Normalized analysis images and camera originals link by capture ID. GPS measurements, time sources and manually assigned field coordinates are stored separately. See [field traceability](field-traceability.md).
+
+### Capture numbers in schema 7
+
+Each successful acquisition gets the next number for its original experiment, session and plot. Unassigned photos have their own sequence within the session. SQLite allocates the number in the transaction that creates the capture and advances the field route. A retry or a new analysis of the same acquisition keeps the original number.
+
+Migration assigns numbers in ascending original capture ID order, even when only a later analysis survives. A moved record keeps its capture scope. Removing individual records leaves the counter at its highest assigned number while that scope has any surviving captures. Removing its last capture resets the next number to 1. The permanent image ID in gallery and ZIP filenames distinguishes images across resets. Existing gallery files retain their names. Use a schema-7-compatible build with the same signing identity to reopen an upgraded database.

@@ -41,7 +41,8 @@ final class PreflightChecks {
             test.runOnMainSync(()->{
                 a.getFragmentManager().beginTransaction().add(receiver,"preflight-result").commitNow();
                 receiver.startActivityForResult(new Intent(a,PreflightActivity.class).setData(uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra("plot","001"),1);
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra("plot","001")
+                        .putExtra("position","Block B2 · Plot 001").putExtra("plotSaved",1).putExtra("plotTarget",3),1);
             });
             preview=(PreflightActivity)test.waitForMonitorWithTimeout(monitor,10000);
             if(preview==null)throw new AssertionError("Preflight did not open");
@@ -55,7 +56,8 @@ final class PreflightChecks {
             }
             FutureTask<Void> verify=new FutureTask<>(()->{
                 View root=screen.getWindow().getDecorView();
-                if(find(root,"Prepare photo")==null || find(root,"Plot 001")==null || find(root,"Save photo")==null)
+                if(find(root,"Prepare photo")==null || find(root,"Block B2 · Plot 001 · 1/3 photos saved")==null
+                        || find(root,"Capture GPS · Missing (gallery import)")==null || find(root,"Save photo")==null)
                     throw new AssertionError("Missing assignment or save action");
                 SourceRegionPicker picker=picker(root);
                 picker.select(new android.graphics.Rect(420,20,780,560));

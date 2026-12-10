@@ -35,13 +35,26 @@ final class TraceIds {
         return cleaned.substring(0,end);
     }
 
+    static String displayLabel(String project, String session, String plot, long number, String imageId) {
+        String scope = project + "-" + session + (plot.isEmpty() ? "" : "-" + plot);
+        return scope + "-" + (number > 0 ? "#" + number : imageId);
+    }
+
     static String imageStem(String project, String session, String plot, String imageId) {
+        return imageStem(project,session,plot,imageId,0);
+    }
+
+    static String imageStem(String project, String session, String plot, String imageId, long number) {
         return "WheatField_" + segment(project,"project") + "_" + segment(session,"session") + "_"
-                + segment(plot,"unassigned") + "_" + segment(imageId,"image");
+                + segment(plot,"unassigned") + (number > 0 ? "_#" + number : "") + "_" + segment(imageId,"image");
     }
 
     static String plotUid(String project, String session, String plot) {
         if (plot.isEmpty()) return "";
+        return scopeKey(project,session,plot);
+    }
+
+    static String scopeKey(String project, String session, String plot) {
         // Percent-escape the separator to retain distinct tuples with user-supplied slashes.
         return escape(project) + "/" + escape(session) + "/" + escape(plot);
     }

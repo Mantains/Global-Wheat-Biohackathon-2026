@@ -4,6 +4,12 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
+## 1.14.0 (build 22)
+
+- Identify a photo by its experiment, session, plot and capture number on record cards and in exports. Repeat analyses keep the same photo label.
+- See the current block and plot before and after taking a photo. During cropping, check the capture GPS or see why it is missing.
+- Edit long field notes from Library. Use the export field dictionary to link images, plots and model results.
+
 ## 1.13.0 (build 21)
 
 - Create plots on the phone or import a design with per-plot photo targets. See the saved count before moving to the next plot.

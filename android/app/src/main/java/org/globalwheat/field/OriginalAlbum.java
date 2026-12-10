@@ -44,11 +44,15 @@ final class OriginalAlbum {
     }
 
     static Uri publish(Context context,File file) throws IOException {
+        return publish(context,file,file.getName());
+    }
+
+    static Uri publish(Context context,File file,String displayName) throws IOException {
         if(!valid(file))throw new IOException("No camera image");
-        if(Build.VERSION.SDK_INT<29)return publishLegacy(context,file);
+        if(Build.VERSION.SDK_INT<29)return publishLegacy(context,file,displayName);
         ContentResolver resolver=context.getContentResolver();
         ContentValues meta=new ContentValues();
-        meta.put(MediaStore.Images.Media.DISPLAY_NAME,file.getName());
+        meta.put(MediaStore.Images.Media.DISPLAY_NAME,displayName);
         meta.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");
         meta.put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/WheatField");
         meta.put(MediaStore.Images.Media.DATE_TAKEN,file.lastModified());
@@ -71,10 +75,10 @@ final class OriginalAlbum {
     }
 
     @SuppressWarnings("deprecation")
-    private static Uri publishLegacy(Context context,File file) throws IOException {
+    private static Uri publishLegacy(Context context,File file,String displayName) throws IOException {
         File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),"WheatField");
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Cannot create album");
-        File target=new File(dir,file.getName());
+        File target=new File(dir,displayName);
         File tmp=File.createTempFile(".writing_",".tmp",dir);
         try {
             try(OutputStream out=Files.newOutputStream(tmp.toPath())) {

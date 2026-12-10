@@ -16,7 +16,7 @@ final class Store extends SQLiteOpenHelper {
         return instance;
     }
     Store(Context c,String databaseName) {
-        super(c,databaseName,null,6);
+        super(c,databaseName,null,7);
         processor = new ImageProcessor(c);
         app = (android.app.Application)c;
     }
@@ -31,6 +31,7 @@ final class Store extends SQLiteOpenHelper {
         addImageMetadata(db);
         addCaptureIdentity(db);
         TraceMigration.apply(db);
+        CaptureNumbers.migrate(db);
     }
     public void onUpgrade(SQLiteDatabase db,int before,int after) {
         if(before<2) db.execSQL("ALTER TABLE photos ADD COLUMN params TEXT NOT NULL DEFAULT '{}'");
@@ -38,6 +39,7 @@ final class Store extends SQLiteOpenHelper {
         if(before<4)addImageMetadata(db);
         if(before<5 && after>=5)addCaptureIdentity(db);
         if(before<6 && after>=6)TraceMigration.apply(db);
+        if(before<7 && after>=7)CaptureNumbers.migrate(db);
     }
     private record Scope(String code, FieldSite site, boolean locked) {}
 
@@ -55,7 +57,7 @@ final class Store extends SQLiteOpenHelper {
     boolean sessionCodeLocked(long id) { return scope("sessions",id).locked(); }
     FieldSite projectSite(long id) { return scope("projects",id).site(); }
     FieldSite sessionSite(long id) { return scope("sessions",id).site(); }
-    String imageStem(long project,long session,String plot,String imageId) {
+    String pendingImageStem(long project,long session,String plot,String imageId) {
         return TraceIds.imageStem(projectCode(project),sessionCode(session),plot,imageId);
     }
 
@@ -155,6 +157,9 @@ final class Store extends SQLiteOpenHelper {
                     sessionName, analyzed, original, processing, id, null, "", "",
                     CaptureTrace.legacy("legacy-"+id,"project-"+project,"session-"+session,"",""),
                     "project-"+project,"session-"+session);
+        }
+        String exportImageName() {
+            return trace.imageStem() + (id == captureId ? "" : "_run-"+id) + ".jpg";
         }
         String plotNumber(){return FieldPlan.number(plot,plotMetadata);}
         String kind(){return options().perSpike?"per-spike":options().gwhs()?"gwhs-profile":full()?"profile":"target:"+options().group();}
@@ -444,10 +449,13 @@ final class Store extends SQLiteOpenHelper {
                     FieldRoute.advance(db, session, ticket, advance);
                     long capture = insert(project,session,copy,link,options,note,0,crop,ticket.plot(),ticket.metadata(),token);
                     Scope projectScope = scope("projects",project), sessionScope = scope("sessions",session);
+                    String numberScope=TraceIds.scopeKey(projectScope.code(),sessionScope.code(),ticket.plot());
+                    long number=CaptureNumbers.allocate(db,numberScope);
                     CaptureTrace trace = new CaptureTrace(token == null ? UUID.randomUUID().toString() : token,
                             projectScope.code(),sessionScope.code(),ticket.plot(),projectScope.site(),sessionScope.site(),
-                            FieldSite.fromPlot(ticket.metadata()),imageSite,metadata,"at_capture",note);
-                    db.execSQL("INSERT INTO capture_traces VALUES(?,?)",new Object[]{capture,trace.pack()});
+                            FieldSite.fromPlot(ticket.metadata()),imageSite,metadata,"at_capture",note,number);
+                    db.execSQL("INSERT INTO capture_traces(capture,context,number_scope) VALUES(?,?,?)",
+                            new Object[]{capture,trace.pack(),numberScope});
                     db.setTransactionSuccessful();
                 } finally { db.endTransaction(); }
             }
@@ -455,6 +463,15 @@ final class Store extends SQLiteOpenHelper {
             if (copy != null) copy.file().delete();
             releaseIfUnused(link);
             throw e;
+        }
+    }
+
+    String albumDisplayName(File pending) {
+        // A skipped preflight still preserves the camera original, without consuming a capture number.
+        try (Cursor row=getReadableDatabase().rawQuery(
+                "SELECT t.context FROM photos p JOIN capture_traces t ON t.capture=COALESCE(p.capture_id,p.id) "
+                        + "WHERE p.original_uri=? LIMIT 1", new String[]{Uri.fromFile(pending).toString()})) {
+            return row.moveToFirst() ? CaptureTrace.read(row.getString(0)).imageStem()+".jpg" : pending.getName();
         }
     }
 
