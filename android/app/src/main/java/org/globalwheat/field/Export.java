@@ -50,13 +50,14 @@ final class Export {
                         ? trace.imageStem() + "_photo-" + p.id() + ".jpg" : preferredName;
                 String image = "photos/" + fileName;
                 String rawResult = "photos/" + p.id() + ".json";
-                boolean single=!p.full() && !p.options().perSpike;
+                boolean single=!p.local() && !p.full() && !p.options().perSpike;
                 boolean hasMain=p.done() || (single && p.result().isFile());
                 JSONObject record=manifest.record(p,image,hasMain?rawResult:"");
                 rows.append(csv(project)).append(',').append(p.id()).append(',').append(Instant.ofEpochMilli(p.stamp()))
-                    .append(',').append(csv(p.note())).append(',').append(p.model()).append(',').append(p.state())
+                    .append(',').append(csv(p.note())).append(',').append(p.local()?"":p.model()).append(',').append(p.state())
                     .append(',').append(p.w()).append(',').append(p.h()).append(',').append(p.done() && p.options().spec().instances()?String.valueOf(p.heads()):"")
-                    .append(',').append(csv(p.error())).append(',').append(csv(p.options().group())).append(',').append(csv(p.options().json()))
+                    .append(',').append(csv(p.error())).append(',').append(csv(p.local()?"":p.options().group()))
+                    .append(',').append(csv(p.local()?"":p.options().json()))
                     .append(',').append(p.session()).append(',').append(csv(p.sessionName())).append(',')
                     .append(p.analyzed()>0?Instant.ofEpochMilli(p.analyzed()).toString():"");
                 ImageSettings settings = p.processing();
@@ -79,6 +80,7 @@ final class Export {
                         .append(',').append(trace.captureNumber()>0 ? Long.toString(trace.captureNumber()) : "")
                         .append(',').append(csv(trace.displayLabel())).append(',').append(csv(FieldPlan.block(p.plotMetadata())))
                         .append(',').append(p.id()).append("\r\n");
+                if(p.local()) continue;
                 if(p.options().perSpike) {
                     workflows=true;
                     String detector="spike-runs/"+p.id()+"/detector.json";

@@ -203,12 +203,14 @@ public class MainActivity extends FieldActivity {
     void toast(String msg) { Toast.makeText(this,msg,Toast.LENGTH_LONG).show(); }
     String model() { return ModelPicker.selected(prefs, ModelPicker.visible(prefs)); }
     boolean paused() { return prefs.getBoolean("paused",false); }
+    boolean captureOnly() { return Upload.captureOnly(prefs); }
     boolean automatic(){return Upload.automatic(prefs);}
     String autoLabel(){return automatic()?s("Auto-upload on","自动上传已开启"):s("Auto-upload off","自动上传已关闭");}
     String status() {
         return autoLabel()+" / "+queueState();
     }
     String queueState() {
+        if(captureOnly())return s("Uploads off · Capture only","仅采集 · 已停止上传");
         if(paused())return s("Queue paused","队列已暂停");
         if(!prefs.contains("secret"))return s("Key needed","需要密钥");
         return automatic()?s("Ready","已就绪"):s("Manual upload","手动上传");
@@ -296,6 +298,13 @@ public class MainActivity extends FieldActivity {
         else if(y>0)target.post(()->target.scrollTo(0,y));
     }
     void queue() {
+        if (captureOnly()) {
+            block(text(queueState(),18,INK,true),14);
+            block(text(s("New photos are saved in Library. Uploads across all projects are on hold. A request already sent can finish.",
+                    "新照片保存在资料库中。所有项目已停止上传，已发出的请求可能继续完成。"),15,GRAY,false),8);
+            records(true);
+            return;
+        }
         LinearLayout summary=column();round(summary,WHITE,12);pad(summary,16,14);
         summary.addView(text(autoLabel(),16,INK,true));
         gap(summary,6);
@@ -345,6 +354,7 @@ public class MainActivity extends FieldActivity {
         records(true);
     }
     String label(Photo p) {
+        if (p.local()) return s("Saved on device","已保存到本机");
         if (p.state().equals("input")) return s("Needs input", "待补充输入");
         if (p.done() && !p.options().spec().instances()) {
             return switch (p.options().spec().output()) {
@@ -395,6 +405,7 @@ public class MainActivity extends FieldActivity {
     }
 
     String analysisMethod(Photo p) {
+        if(p.local())return s("Capture only","仅采集");
         String method=p.options().perSpike?s("Spikelets per spike","逐穗小穗计数"):
                 p.full()?ProfileSettings.label(this,p.options()):Parameters.title(p.model());
         return p.captureId()==p.id()?method:s("Repeat analysis · ","重复分析 · ")+method;
@@ -409,7 +420,7 @@ public class MainActivity extends FieldActivity {
         }
         int shown=0;
         for(Photo p:records) {
-            if(queue && p.done())continue;
+            if(queue && (p.done() || p.local()))continue;
             if(++shown>limit) {
                 block(button(s("Load more","加载更多"),GREEN,MINT,()->{limit+=30;draw(true);}),12);
                 break;
@@ -437,17 +448,18 @@ public class MainActivity extends FieldActivity {
             LinearLayout info=column();
             recordIdentity(info,p);
             gap(info,4);
-            String model=analysisMethod(p);
             if(queue)info.addView(text(p.sessionName()+"  ·  "+date(p),14,GRAY,false));
-            if(p.done()) {
-                info.addView(text(model+"  ·  "+label(p),14,GRAY,false));
+            if(p.local()) {
+                info.addView(text(label(p)+"  ·  "+date(p),14,GREEN,true));
+            }else if(p.done()) {
+                info.addView(text(analysisMethod(p)+"  ·  "+label(p),14,GRAY,false));
                 info.addView(text(compactTime(p),14,GREEN,false));
             }else{
-                info.addView(text(model+(queue?"":"  ·  "+date(p)),14,GRAY,false));
+                info.addView(text(analysisMethod(p)+(queue?"":"  ·  "+date(p)),14,GRAY,false));
                 info.addView(text(label(p),14,p.state().equals("failed")?RED:GREEN,true));
             }
             if(!p.error().isEmpty())info.addView(text(p.error(),14,p.state().equals("active")?GREEN:RED,false));
-            if(p.editable()) {
+            if(!captureOnly() && p.editable()) {
                 gap(info,4);
                 TextView edit=button(s("Edit parameters","编辑参数"),GREEN,MINT,
                         ()->editParameters(Collections.singletonList(p),0));
@@ -532,7 +544,7 @@ public class MainActivity extends FieldActivity {
                 14, GRAY, false), 6);
         block(text(title()+"  /  "+p.sessionName()+"  /  "+date(p)+"  ·  "+p.w()+" × "+p.h(),14,GRAY,false),10);
         captureDetailsButton(p);
-        block(text(label(p)+"    "+p.model(),20,INK,true),8);
+        block(text(p.local()?label(p):label(p)+"    "+p.model(),20,INK,true),8);
         block(text(processing.label(p.processing()),14,GRAY,false),4);
         if (!p.original().available()) {
             block(text(s("No original linked. Import the original again to change resolution.",
@@ -543,10 +555,17 @@ public class MainActivity extends FieldActivity {
         }
         if(p.done())block(text(analysisTime(p),13,GREEN,false),5);
         block(button(s("Manage record","管理记录"),GREEN,MINT,()->library.actions(p)),8);
+        if (p.local()) {
+            block(text(s("Capture only · This photo stays out of the upload queue.",
+                    "仅采集 · 这张照片不会进入上传队列。"),14,GRAY,false),4);
+            showImage(p,null);
+            recordActions(p);
+            return;
+        }
         block(text(p.options().summary(),14,GRAY,false),4);
-        if(p.editable())block(button(s("Edit parameters","编辑参数"),INK,BRAND,
+        if(!captureOnly() && p.editable())block(button(s("Edit parameters","编辑参数"),INK,BRAND,
                 ()->editParameters(Collections.singletonList(p),0)),8);
-        else if(!p.done() && !p.state().equals("active"))
+        else if(!p.editable() && !p.done() && !p.state().equals("active"))
             block(text(s("Partial results saved. Resume with the original settings.","已保存部分结果，继续分析将沿用原参数。"),14,GRAY,false),6);
         if(p.done())block(button(s("Open in Review  ›","查看结果  ›"),WHITE,GREEN,()->{
             library.session=p.session();library.all=false;library.kind=null;
@@ -559,14 +578,14 @@ public class MainActivity extends FieldActivity {
             block(text(progress,14,GREEN,true),8);
         }
         showImage(p,null);
-        if(!p.state().equals("active")) {
+        if(!captureOnly() && !p.state().equals("active")) {
             Parameters recipe=ProfileSettings.preferred(prefs);
             block(button(s("Run full profile · ","综合分析 · ")+ProfileSettings.label(this,recipe),WHITE,GREEN,
                     ()->processing.profile(Collections.singletonList(p),recipe,value->rerun(p,recipe,value))),12);
         }
         if(p.done() && p.heads()>=(p.model().equals(Gateway.SPROUT)?31:p.model().equals(Gateway.WEVIS)?p.options().limit:Integer.MAX_VALUE))
             block(text(s("Instance limit reached. Some targets may be missing.","已达到实例数量上限，部分目标可能遗漏。"),14,RED,true),8);
-        if(p.done()) {
+        if(!captureOnly() && p.done()) {
             block(button(s("Count spikelets per spike","逐穗小穗计数"),INK,BRAND,
                     ()->rerun(p,Parameters.spikeWorkflow())),12);
             if(!p.options().group().equals("wheat spikelet"))
@@ -576,9 +595,13 @@ public class MainActivity extends FieldActivity {
         }
         if(p.options().perSpike && !p.done() && p.result().isFile()) SpikeReview.render(this,p);
         if(!p.error().isEmpty())block(text(p.error(),14,p.state().equals("active")?GREEN:RED,false),8);
-        if(p.state().equals("failed"))block(button(automatic()?s("Retry upload","重试上传"):s("Return to queue","重新加入队列"),WHITE,GREEN,()->{
+        if(!captureOnly() && p.state().equals("failed"))block(button(automatic()?s("Retry upload","重试上传"):s("Return to queue","重新加入队列"),WHITE,GREEN,()->{
             db.state(p.id(),"waiting","",0); Upload.schedule(this);draw(false);
         }),10);
+        recordActions(p);
+    }
+
+    private void recordActions(Photo p) {
         block(button(p.note().isEmpty()?s("+  Add plot, cultivar or sample notes","＋ 添加地块、品种或样本备注"):p.note()+s("   ·   Edit","   ·   编辑"),GREEN,MINT,
                 ()->editNote(p)),14);
         if(!p.state().equals("active"))block(button(s("Delete record","删除记录"),RED,WHITE,()->library.delete(Collections.singletonList(p))),10);
@@ -586,7 +609,7 @@ public class MainActivity extends FieldActivity {
     void showImage(Photo p,java.util.function.IntConsumer onHit) {
         if(layerRecord!=p.id()){layerRecord=p.id();layer=Profile.Pass.SPIKELETS;highlight=-1;}
         boolean profile=p.full() && p.done();
-        boolean gwhs=p.options().gwhs();
+        boolean gwhs=!p.local() && p.options().gwhs();
         Profile.Pass shown=profile && (!gwhs || layer==Profile.Pass.SYMPTOMS) ? layer : Profile.Pass.SPIKELETS;
         int focus=highlight;
         if(profile && focus<0) {
@@ -631,8 +654,8 @@ public class MainActivity extends FieldActivity {
                 }
                 List<String> legend=new ArrayList<>();
                 Map<Integer,Integer> palette=new HashMap<>();
-                boolean classes = !profile && p.options().spec().output() == ModelCatalog.Output.CLASSES;
-                boolean other = !p.options().spec().instances() && !classes;
+                boolean classes = raw!=null && !profile && p.options().spec().output() == ModelCatalog.Output.CLASSES;
+                boolean other = raw!=null && !p.options().spec().instances() && !classes;
                 ResultPanel result = raw != null && other ? ResultPanel.read(p.model(),raw,chinese) : null;
                 if(raw!=null && (classes || (profile && !gwhs && shown.model().equals("sprout2-semantic")))) {
                     org.json.JSONArray objects=new org.json.JSONObject(raw).getJSONArray("objects");
@@ -778,9 +801,12 @@ public class MainActivity extends FieldActivity {
                 s(" · Build "," · 构建 ")+BuildConfig.VERSION_CODE,14,GRAY,false));
         Switch auto=new Switch(this);
         auto.setText(s("Auto-upload","自动上传"));auto.setTextSize(17);auto.setTextColor(INK);
-        auto.setTypeface(Typeface.DEFAULT_BOLD);auto.setMinHeight(dp(48));auto.setChecked(automatic());panel.addView(auto);
+        boolean local = captureOnly();
+        auto.setTypeface(Typeface.DEFAULT_BOLD);auto.setMinHeight(dp(48));auto.setChecked(!local && automatic());
+        auto.setEnabled(!local);panel.addView(auto);
         TextView hint=text("",14,GRAY,false);panel.addView(hint);
-        Runnable explain=()->hint.setText(auto.isChecked()?
+        Runnable explain=()->hint.setText(local?
+            s("Capture only is on. To use uploads, choose With analysis on Capture.","已开启仅采集。如需上传，请在采集页选择“采集并分析”。"):auto.isChecked()?
             s("Upload queued and new photos from all projects when connected.","联网后自动上传所有项目的待处理记录和新照片。"):
             s("Keep photos on this phone. Use Queue to upload once. A request already in progress can finish.","照片保留在手机上，可在队列中单次上传。已发出的请求会继续完成。"));
         auto.setOnCheckedChangeListener((v,on)->explain.run());explain.run();
@@ -805,9 +831,9 @@ public class MainActivity extends FieldActivity {
         CheckBox dense=preference(panel,s("Show boxes and scores on dense images","密集图像也显示边框和分数"),"denseLabels",false);
         gap(panel,8);panel.addView(text(s("Uploads","上传"),14,GREEN,true));
         TeamKeySetting key = new TeamKeySetting(this, panel, prefs.contains("secret"));
-        if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),14,RED,false));
+        if(!local && paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),14,RED,false));
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
-        if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
+        if(!local && tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
         ScrollView wrap=new ScrollView(this);wrap.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(s("Settings","设置")).setView(wrap)
             .setNegativeButton(s("Cancel","取消"),null)
@@ -830,12 +856,12 @@ public class MainActivity extends FieldActivity {
             boolean changed=!value.isEmpty();
             try {
                 if(changed) Vault.save(this,value);
-                boolean start=auto.isChecked() && (changed || !automatic());
+                boolean start=!local && auto.isChecked() && (changed || !automatic());
                 SharedPreferences.Editor edit=prefs.edit().putString("language",codes[languages.getSelectedItemPosition()])
                     .putBoolean("oldest",oldest.isChecked()).putBoolean("denseLabels",dense.isChecked())
                     .putBoolean("focus",focus.isChecked()).putBoolean(FieldLocation.ENABLED,cameraGps.isChecked());
-                ModelPicker.save(prefs, edit, models);
-                edit.putBoolean("autoUpload",auto.isChecked());
+                if(!models.equals(ModelPicker.visible(prefs))) ModelPicker.save(prefs, edit, models);
+                if(!local)edit.putBoolean("autoUpload",auto.isChecked());
                 if(tab==2 && (changed || start))edit.putBoolean("paused",true);
                 if(focus.isChecked()!=prefs.getBoolean("focus",true))review.focusMasks=focus.isChecked();
                 edit.apply();language();dialog.dismiss();

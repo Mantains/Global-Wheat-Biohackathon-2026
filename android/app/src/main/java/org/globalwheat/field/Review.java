@@ -157,7 +157,7 @@ final class Review {
         Map<String,List<Photo>> groups=new LinkedHashMap<>();
         for(Photo p:a.photos)if(p.done())groups.computeIfAbsent(p.options().group(),k->new ArrayList<>()).add(p);
         List<Photo> runs=new ArrayList<>();
-        for(Photo p:a.photos) if(p.options().perSpike && p.result().isFile()) runs.add(p);
+        for(Photo p:a.photos) if(!p.local() && p.options().perSpike && p.result().isFile()) runs.add(p);
         if (!runs.isEmpty()) {
             String title=a.s("Spikelets per spike","逐穗小穗计数");
             if (runs.size()==1) {
@@ -188,7 +188,10 @@ final class Review {
         if(groups.isEmpty() && !runs.isEmpty()) return;
         if(groups.isEmpty()) {
             a.block(a.text(a.s("No saved results","暂无结果"),20,INK,true),20);
-            a.block(a.text(a.s("Completed analyses appear here. Use Capture for new photos or check pending work in Queue.","已完成的分析将在这里显示。请在采集页添加照片，或在队列中查看进度。"),15,GRAY,false),8);
+            String hint = a.captureOnly() || a.photos.stream().anyMatch(Photo::local)
+                    ? a.s("Open Library to view or export capture-only photos.","仅采集的照片可在资料库中查看和导出。")
+                    : a.s("Completed analyses appear here. Use Capture for new photos or check pending work in Queue.","已完成的分析将在这里显示。请在采集页添加照片，或在队列中查看进度。");
+            a.block(a.text(hint,15,GRAY,false),8);
             return;
         }
         if(target.isEmpty())target=groups.keySet().iterator().next();

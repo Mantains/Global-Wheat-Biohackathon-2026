@@ -12,8 +12,16 @@ final class Store extends SQLiteOpenHelper {
     final android.app.Application app;
     private final ImageProcessor processor;
     static synchronized Store get(Context c) {
-        if (instance == null) instance = new Store(c.getApplicationContext(),"field.db");
+        if (instance == null) {
+            Store store = new Store(c.getApplicationContext(),"field.db");
+            // Before the first claim in this process, any active job belongs to a stopped worker.
+            if (Upload.captureOnly(Vault.prefs(c))) store.recoverInterruptedUploads();
+            instance = store;
+        }
         return instance;
+    }
+    void recoverInterruptedUploads() {
+        getWritableDatabase().execSQL("UPDATE photos SET state='waiting',error='' WHERE state='active'");
     }
     Store(Context c,String databaseName) {
         super(c,databaseName,null,7);
@@ -185,10 +193,11 @@ final class Store extends SQLiteOpenHelper {
             return trace.imageStem() + (id == captureId ? "" : "_run-"+id) + ".jpg";
         }
         String plotNumber(){return FieldPlan.number(plot,plotMetadata);}
-        String kind(){return options().perSpike?"per-spike":options().gwhs()?"gwhs-profile":full()?"profile":"target:"+options().group();}
+        boolean local() { return state.equals("local"); }
+        String kind(){return local()?"local":options().perSpike?"per-spike":options().gwhs()?"gwhs-profile":full()?"profile":"target:"+options().group();}
         Parameters options() { return Parameters.read(model,params); }
         File result() { return new File(file.getParentFile(),file.getName()+".json"); }
-        boolean full() { return options().full; }
+        boolean full() { return !local() && options().full; }
         // A resumable profile always saves its first pass at result(). Keep it intact.
         boolean editable() { return (state.equals("waiting") || state.equals("failed") || state.equals("input")) && !result().exists(); }
         boolean done() { return state.equals("done"); }
@@ -323,7 +332,7 @@ final class Store extends SQLiteOpenHelper {
     }
 
     void state(long id, String status, String error, int heads) {
-        getWritableDatabase().execSQL("UPDATE photos SET state=?,error=?,heads=?,analyzed=? WHERE id=?",
+        getWritableDatabase().execSQL("UPDATE photos SET state=?,error=?,heads=?,analyzed=? WHERE id=? AND state!='local'",
                 new Object[]{status,error,heads,"done".equals(status)?System.currentTimeMillis():null,id});
     }
     void note(long id,String note) {
@@ -409,8 +418,14 @@ final class Store extends SQLiteOpenHelper {
             values.put("long_edge", copy.settings().longEdge());
             values.put("jpeg_quality", copy.settings().quality());
         }
-        values.put("model", options.model);
-        values.put("params", options.json());
+        // A capture without an analysis request must never pass through the default waiting state.
+        if (options == null) {
+            values.put("state", "local");
+            values.put("model", "");
+        } else {
+            values.put("model", options.model);
+            values.put("params", options.json());
+        }
         return values;
     }
 
@@ -421,7 +436,7 @@ final class Store extends SQLiteOpenHelper {
         values.put("project", project);
         values.put("session", session);
         values.put("stamp", System.currentTimeMillis());
-        if (options.needsInput()) values.put("state", "input");
+        if (options != null && options.needsInput()) values.put("state", "input");
         values.put("original_uri", link.location());
         values.put("original_hash", link.digest());
         values.put("source_crop", crop == null ? null : crop.pack());
@@ -508,6 +523,7 @@ final class Store extends SQLiteOpenHelper {
     }
 
     long rerun(Photo source, Parameters options, ImageSettings settings) throws IOException {
+        if (source.local()) throw new IOException("Capture-only photos cannot be queued");
         ImageProcessor.Copy copy = settings == null || settings.equals(source.processing())
                 ? processor.duplicate(source) : processor.rebuild(source, settings);
         try {

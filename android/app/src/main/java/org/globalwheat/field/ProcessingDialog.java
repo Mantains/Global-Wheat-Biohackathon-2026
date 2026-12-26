@@ -20,11 +20,14 @@ final class ProcessingDialog {
         return name + " · " + settings.longEdge() + " px · Q" + settings.quality();
     }
 
-    void capture(boolean full) {
-        String scope = full ? s("New workflow photos", "新采集的复合分析照片")
-                : s("New single-model photos", "新采集的单模型照片");
-        show(ImagePreferences.read(a.prefs, full), scope, false, s("Save", "保存"), value -> {
-            ImagePreferences.save(a.prefs, full, value);
+    void capture(ImagePreferences preset) {
+        String scope = switch (preset) {
+            case LOCAL -> s("New photos saved on this device", "仅保存在本机的新照片");
+            case PROFILE -> s("New workflow photos", "新采集的复合分析照片");
+            case SINGLE -> s("New single-model photos", "新采集的单模型照片");
+        };
+        show(preset.read(a.prefs), scope, false, s("Save", "保存"), value -> {
+            preset.save(a.prefs, value);
             a.draw(true);
         });
     }
@@ -72,7 +75,7 @@ final class ProcessingDialog {
                     .setPositiveButton(s("Queue","加入队列"), (d,w) -> apply.accept(null)).show();
             return;
         }
-        show(ImagePreferences.read(a.prefs, true), scope, true, s("Queue","加入队列"), apply);
+        show(ImagePreferences.PROFILE.read(a.prefs), scope, true, s("Queue","加入队列"), apply);
     }
 
     private Spinner choices(LinearLayout panel, String title, int[] values, int initial) {
@@ -114,8 +117,8 @@ final class ProcessingDialog {
                 ImageSettings.EDGES, preset.longEdge());
         Spinner quality = choices(advanced, s("JPEG quality", "JPEG 质量"),
                 ImageSettings.QUALITIES, preset.quality());
-        advanced.addView(a.text(s("Up to 3.8 MP. Larger files take longer to upload.",
-                "最多约 380 万像素。文件越大，上传耗时越长。"), 14, GRAY, false));
+        advanced.addView(a.text(s("Up to 3.8 MP. Larger files use more storage.",
+                "最多约 380 万像素。文件越大，占用空间越多。"), 14, GRAY, false));
         panel.addView(a.text(s("Aspect ratio is preserved. Smaller photos are never enlarged.",
                 "保持原图比例，不放大小图。"), 14, GRAY, false));
         group.setOnCheckedChangeListener((g,id) -> advanced.setVisibility(high.isChecked() ? View.VISIBLE : View.GONE));

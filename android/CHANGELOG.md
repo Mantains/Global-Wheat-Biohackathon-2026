@@ -6,7 +6,9 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
-## 1.18.0 (build 28)
+## 1.18.0 (build 29)
+
+- Save photos and plot progress without a team key in **Capture only**. Build 29 adds this default to the earlier build 28 preview. Local photos stay out of the upload queue even after you enable analysis. Export them from Library.
 
 - Preview the sample plot map before importing a CSV. Reopen a saved map from Capture, Review or the session in Library.
 - Search by accession on the map. Use **Choose plot** on Capture to find the next plot by block, ID, printed number or accession.

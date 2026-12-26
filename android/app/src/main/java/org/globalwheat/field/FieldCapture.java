@@ -45,7 +45,7 @@ final class FieldCapture {
             int captured=FieldRoute.count(a.db.getReadableDatabase(),session,t.plot());
             label=FieldPlan.position(t.plot(),t.metadata(),a.chinese)+" · "+captured+"/"+FieldPlan.target(t.metadata())
                     +a.s(" photos"," 张照片");
-        } else label=a.s("Sampling complete","采样已完成")+" · "+t.total()+a.s(" plots"," 个小区");
+        } else label=a.s("Sampling complete","采样已完成")+" · "+t.total()+a.s(t.total()==1?" plot":" plots"," 个小区");
         a.block(a.button(label+"  ›",MainActivity.INK,MainActivity.PAPER,()->{
             java.util.List<String> actions=new java.util.ArrayList<>();
             actions.add(a.s("Choose plot","选择小区"));

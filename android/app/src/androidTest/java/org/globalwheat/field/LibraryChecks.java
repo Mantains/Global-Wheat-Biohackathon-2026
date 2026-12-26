@@ -34,6 +34,8 @@ public class LibraryChecks extends Instrumentation {
             report.putString("trace","passed");
             FieldSamplingChecks.verify(getTargetContext());
             report.putString("fieldSampling","passed");
+            CaptureOnlyChecks.verify(getTargetContext());
+            report.putString("captureOnly","passed");
             ProjectExportFilesChecks.verify(getTargetContext(),uiEvidence);
             if (android.os.Build.VERSION.SDK_INT >= 29) report.putString("folderExport","passed");
             if(testGallery) {
@@ -189,12 +191,22 @@ public class LibraryChecks extends Instrumentation {
             selected.clear();
             check(ModelPicker.visible(prefs).size() == 1 && prefs.getString("model","").equals("sprout-l-gwfss"));
             check(!Upload.allowed(prefs,true));
+            // An upgrade can have a key, an enabled queue and a manual job already waiting.
+            prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",true).apply();
+            check(Upload.captureOnly(prefs) && !Upload.allowed(prefs,true) && !Upload.allowed(prefs,false));
+            prefs.edit().putBoolean(Upload.CAPTURE_ONLY,false).apply();
+            check(Upload.allowed(prefs,true) && Upload.allowed(prefs,false));
             prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",false).apply();
             check(!Upload.allowed(prefs,false) && Upload.allowed(prefs,true));
             prefs.edit().putBoolean("paused",true).apply();
             check(!Upload.allowed(prefs,true) && !Upload.allowed(prefs,false));
             prefs.edit().putBoolean("paused",false).putBoolean("autoUpload",true).apply();
             check(Upload.allowed(prefs,false));
+            prefs.edit().putBoolean(Upload.CAPTURE_ONLY,true).apply();
+            check(!Upload.allowed(prefs,true) && !Upload.allowed(prefs,false) && Upload.automatic(prefs));
+            ImagePreferences.LOCAL.save(prefs,ImageSettings.FAST);
+            check(ImagePreferences.forRequest(null).read(prefs).equals(ImageSettings.FAST));
+            check(ImagePreferences.forRequest(Parameters.profile()).read(prefs).equals(ImageSettings.HIGH));
         }finally{
             c.deleteSharedPreferences(scratch);
         }

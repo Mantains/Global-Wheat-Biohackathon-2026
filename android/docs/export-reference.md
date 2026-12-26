@@ -14,9 +14,9 @@ The table below uses paths relative to either copy. Photo names are for reading 
 | --- | --- | --- |
 | `manifest.json` | Always | Export schema version, project totals, units, tables and a per-analysis index of model steps and result paths. |
 | `field_design.csv` | Every project export | Current sampling plan and cumulative acquisition counts. A session without a plan has a row with blank plot fields. |
-| `records.csv` | Always | One row per analysis record, including each rerun. An empty project has a header only. |
+| `records.csv` | Always | One row per record, including capture-only photos and each rerun. An empty project has a header only. |
 | `objects.csv` | Always | One row per object in a completed record's main response. A class mask can also be an object. |
-| `photos/<image name>.jpg` | Every record | Upright, cropped and resized analysis JPEG. Reruns normally add `_run-<id>` to the filename. If preferred names collide, the affected files instead use `_photo-<record_id>`. Available capture time and camera GPS are embedded in EXIF. The original source image may still be in the phone gallery. |
+| `photos/<image name>.jpg` | Every record | Upright, cropped and resized JPEG. Reruns normally add `_run-<id>` to the filename. If preferred names collide, the affected files instead use `_photo-<record_id>`. Available capture time and camera GPS are embedded in EXIF. The original source image may still be in the phone gallery. |
 | `photos/<id>.json` | Completed records and single-model records with a saved response | Main gateway response, including available object masks, warnings and model-specific fields such as count, features or answers. For a composite workflow, this is its primary model response. |
 | `gwhs_spikelets.csv` and `profiles/<id>/{structure,symptom,summary}.json` | GWHS full profile | CSV rows and local summary require a completed run. Each saved raw pass is also exported for an interrupted run. |
 | `spikelets.csv` and `profiles/<id>/{spikelets,development,health,symptoms,spots,peduncle,heads,terminal,summary}.json` | SPROUT full profile | Eight named raw passes and a local summary. Each available pass is included. CSV rows and summary require completion. |
@@ -54,7 +54,7 @@ All tables use comma-separated UTF-8 text. `records.csv` starts with a UTF-8 BOM
 | `image_latitude`, `image_longitude`, `image_location_source`, `image_location_accuracy_m`, `image_location_utc` | Measured camera position, source of the reading, reported accuracy in metres and fix time, where available. |
 | `project_latitude`, `project_longitude`, `session_latitude`, `session_longitude`, `plot_latitude`, `plot_longitude`, `image_site_latitude`, `image_site_longitude` | Acquisition-time WGS84 reference positions at the four assignment levels. A site assigned to the image describes the subject's field location. |
 | `field_latitude`, `field_longitude`, `field_location_level` | Effective subject location and supplying level. Priority runs from image to plot to session to project. |
-| `model`, `target`, `parameters_json`, `state`, `error` | Main gateway model ID, target grouping, saved request/workflow settings, queue state and last progress/error message. States include `input`, `waiting`, `active`, `failed` and `done`. |
+| `model`, `target`, `parameters_json`, `state`, `error` | Main gateway model ID, target grouping, saved request/workflow settings, queue state and last progress/error message. States include `local`, `input`, `waiting`, `active`, `failed` and `done`. |
 | `instances`, `estimated_count` | Completed instance count, or separate fractional estimate from a count model. For per-spike workflows `instances` counts parent spikes. For GWHS full profiles it counts only recognized Structure spikelets. Blank means unavailable or inapplicable. Zero can be a completed result. |
 | `width`, `height`, `source_width`, `source_height`, `crop_left`, `crop_top`, `crop_right`, `crop_bottom` | Analysis JPEG dimensions, upright source dimensions and source crop edges in pixels. Right and bottom are exclusive. Historical records can lack source geometry. |
 | `processing_mode`, `max_long_edge`, `jpeg_quality` | Processing preset (`fast`, `high` or `legacy`), requested longest edge in pixels and JPEG quality when known. |
@@ -91,9 +91,13 @@ Use each object's `rle` in the relevant raw JSON for its mask, when available. C
 
 For sampling progress, begin with `field_design.csv` so unsampled plots stay visible. To measure spikelets per spike, filter to the selected runs, join the two per-spike tables and include completed parent rows with zero children. For symptom frequencies, use `gwhs_spikelets.csv`, retain the unmatched and ambiguous groups, and report the matched count alongside all Structure spikelets. Repeated analyses of the same acquisition need an explicit selection rule before pooling counts.
 
+## Capture-only photos
+
+Filter `records.csv` to `state=local` and open the JPEG at `image_path`. Identifiers, plot, notes, crop and available time and location metadata are preserved. Model, target, parameters, analysis time, counts and raw result path are blank. Exclude those empty counts from detection statistics. These photos contribute to `photo_count` only. Their manifest entries use `workflow=capture_only` with an empty `steps` array.
+
 ## Reading manifest.json
 
-Export schema version 1 includes `photo_count` (distinct acquisitions), `analysis_count`, `tables` (CSV files actually written), `units` and one entry per analysis in `records`. Each entry includes `record_id`, `image_id`, `workflow`, `state`, `image_path`, `raw_result_path` and an ordered `steps` list. The workflow values are `single_model`, `gwhs_profile`, `sprout_profile` and `spikelets_per_spike`.
+Export schema version 1 includes `photo_count` (distinct acquisitions), `analysis_count`, `tables` (CSV files actually written), `units` and one entry per saved record in `records`. Each entry includes `record_id`, `image_id`, `workflow`, `state`, `image_path`, `raw_result_path` and an ordered `steps` list. The workflow values are `capture_only`, `single_model`, `gwhs_profile`, `sprout_profile` and `spikelets_per_spike`.
 
 Each step lists `step`, `model`, `status` and `path`. A `saved` step includes its relative JSON path. A step with `no_saved_result` has an empty path. A per-spike run lists the detector first and adds one child step with a `spike_id` per parent identified in the saved detector response. Completed full profiles include a `summary_path`. For an interrupted analysis, check `steps` even when `raw_result_path` is empty.
 
