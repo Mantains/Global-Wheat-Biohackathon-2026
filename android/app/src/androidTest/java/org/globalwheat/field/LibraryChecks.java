@@ -97,6 +97,16 @@ public class LibraryChecks extends Instrumentation {
         try(Store db=new Store(c.getApplicationContext(),null)) {
             long first=db.sessions(1).keySet().iterator().next();
             long second=db.session(1,0,"Field B");
+            long planned=db.session(1,0,"Planted field");
+            List<FieldPlan.Plot> design=FieldPlan.sequential("B","01","2","3");
+            FieldRoute.install(db.getWritableDatabase(),planned,design);
+            String revision=FieldRoute.current(db.getReadableDatabase(),planned).revision();
+            check(!db.removeEmpty(1,planned));
+            FieldRoute.install(db.getWritableDatabase(),planned,design);
+            check(!db.removeSessionWithoutPhotos(1,planned,revision));
+            check(FieldRoute.stops(db.getReadableDatabase(),planned).size()==2);
+            check(db.removeSessionWithoutPhotos(1,planned,FieldRoute.current(db.getReadableDatabase(),planned).revision()));
+            check(FieldRoute.stops(db.getReadableDatabase(),planned).isEmpty());
             long project=db.project(0,"Trial");
             long other=db.sessions(project).keySet().iterator().next();
             for(int i=0;i<3;i++)db.getWritableDatabase().execSQL(

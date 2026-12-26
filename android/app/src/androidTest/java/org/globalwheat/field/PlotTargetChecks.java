@@ -29,6 +29,11 @@ final class PlotTargetChecks {
 
             FieldRoute.edit(db,3,second,FieldPlan.settings(plots.get(1),"3","35","139"));
             try {
+                FieldRoute.install(db,3,plots,second.revision());
+                throw new AssertionError("A stale replacement must not overwrite a plot edit");
+            } catch (IllegalStateException expected) { }
+            check(!FieldRoute.seek(db,3,second.revision(),0));
+            try {
                 FieldRoute.advance(db,3,second,true);
                 throw new AssertionError("A capture preview must keep its original plot settings");
             } catch (IllegalStateException expected) { }

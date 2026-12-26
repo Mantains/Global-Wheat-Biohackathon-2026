@@ -60,7 +60,7 @@ public final class FieldPlan {
         return metadata.isEmpty() ? 1 : Math.max(1,object(metadata).optInt("target_images",1));
     }
 
-    private static JSONObject object(String metadata) {
+    static JSONObject object(String metadata) {
         try { return new JSONObject(metadata); }
         catch (org.json.JSONException e) { throw new IllegalArgumentException("Invalid plot metadata",e); }
     }

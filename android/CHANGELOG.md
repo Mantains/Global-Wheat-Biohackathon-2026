@@ -6,8 +6,12 @@ Build numbers come from the APK manifest. Historical links point to source commi
 
 ## Unreleased
 
-- Find the app on the Android home screen under its new name, WheatVision, with the Global Wheat logo.
+## 1.18.0 (build 28)
 
+- Preview the sample plot map before importing a CSV. Reopen a saved map from Capture, Review or the session in Library.
+- Search by accession on the map. Use **Choose plot** on Capture to find the next plot by block, ID, printed number or accession.
+- Check which session and how many plots a replacement affects. Sessions with maps now require explicit confirmation before deletion.
+- Find WheatVision by the Global Wheat logo and check the installed version at the top of Settings.
 - Tap a peduncle or another structure in a GWHS full profile to inspect its saved mask and measurements. Only spikelets contribute to the spikelet count.
 
 ## 1.17.1 (build 27)

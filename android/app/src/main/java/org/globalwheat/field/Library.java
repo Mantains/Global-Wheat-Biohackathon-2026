@@ -142,20 +142,12 @@ final class Library {
             title.setMinHeight(a.dp(48));a.flex(head,title);
             head.addView(a.text(""+counts.getOrDefault("",0),15,GRAY,true));
             a.feedback(head,10);head.setOnClickListener(v->{if(!open)choose(id);else {collapsed=true;a.draw(true);}});
-            if(open)head.addView(a.button(s("Edit","编辑"),GREEN,WHITE,()->{
-                List<String> actions=new ArrayList<>();actions.add(s("Session details","批次详情"));
-                if(counts.isEmpty() && names.size()>1)actions.add(s("Delete empty session","删除空批次"));
-                new AlertDialog.Builder(a).setTitle(entry.getValue()).setItems(actions.toArray(new String[0]),(d,i)->{
-                    if(i==0)edit(id);
-                    else new AlertDialog.Builder(a).setTitle(s("Delete empty session?","删除空批次？")).setMessage(entry.getValue())
-                        .setNegativeButton(s("Cancel","取消"),null).setPositiveButton(s("Delete","删除"),(dialog,w)->{
-                            if(a.db.removeEmpty(a.project,id)){restore();choose(session);}
-                            else a.toast(s("Session is in use.","此批次正在使用中。"));
-                        }).show();
-                }).show();
-            }));
             panel.addView(head);
             if(open) {
+                FieldRoute.Ticket route=a.field.current(id);
+                head.addView(a.button(s("Edit","编辑"),GREEN,WHITE,
+                        ()->sessionActions(entry.getValue(),id,route,counts.isEmpty() && names.size()>1)));
+                if(route.total()>0)panel.addView(a.field.mapButton(id));
                 for(Map.Entry<String,Integer> result:counts.entrySet()) {
                     LinearLayout line=a.row();a.pad(line,18,0);a.round(line,PAPER,10);
                     TextView type=a.text(label(result.getKey()),15,INK,false);type.setMinHeight(a.dp(48));a.flex(line,type);
@@ -170,6 +162,25 @@ final class Library {
             }
             a.block(panel,10);
         }
+    }
+    private void sessionActions(String name,long id,FieldRoute.Ticket route,boolean canDelete) {
+        boolean planned=route.total()>0;
+        List<String> actions=new ArrayList<>();
+        actions.add(s("Session details","批次详情"));
+        if(canDelete)actions.add(planned ? s("Delete session and plot map","删除批次和小区地图")
+                : s("Delete empty session","删除空批次"));
+        long project=a.project;
+        new AlertDialog.Builder(a).setTitle(name).setItems(actions.toArray(new String[0]),(d,i)->{
+            if(i==0) { edit(id); return; }
+            String message=planned ? name+"\n\n"+s("Permanently delete the map and progress for "+route.total()+" plots?",
+                    "将永久删除地图以及 "+route.total()+" 个小区的采集进度。确定删除？") : name;
+            new AlertDialog.Builder(a).setTitle(actions.get(1)).setMessage(message)
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(s("Delete","删除"),(dialog,w)->{
+                        if(a.db.removeSessionWithoutPhotos(project,id,route.revision())) { restore(); choose(session); }
+                        else a.toast(s("Session changed. Check it again.","批次已变更，请重新检查。"));
+                    }).show();
+        }).show();
     }
     void actions(Photo p) {
         String[] names={s("Edit notes","编辑备注"),s("Move to project / session","移动到项目或批次"),s("Delete record","删除记录")};

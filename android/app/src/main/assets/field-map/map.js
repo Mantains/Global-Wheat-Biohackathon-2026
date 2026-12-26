@@ -8,17 +8,23 @@ for (const [id,en,cn] of [
     ['pending','No photos','未采集'],['partial','In progress','采集中'],['done','Complete','已完成']
 ]) el(id).textContent = t(en,cn);
 const query = el('query');
-query.placeholder = t('Plot number or ID','小区编号或 ID');
+query.placeholder = t('Plot ID, number or accession','小区 ID、编号或材料');
 query.setAttribute('aria-label',query.placeholder);
 const mapLabel = t('Field layout','田块布局');
 el('map').setAttribute('aria-label',mapLabel);
 el('summary').textContent = t('Loading field…','正在加载田块…');
 const map = L.map('map',{crs:L.CRS.Simple,minZoom:-24,maxZoom:2,zoomSnap:0.25,
     zoomControl:false,attributionControl:false,preferCanvas:true,maxBoundsViscosity:0.8});
-L.control.zoom({zoomInTitle:t('Zoom in','放大'),zoomOutTitle:t('Zoom out','缩小')}).addTo(map);
+const zoom = L.control.zoom({zoomInTitle:t('Zoom in','放大'),zoomOutTitle:t('Zoom out','缩小')}).addTo(map);
+el('controls').append(zoom.getContainer());
 const blockName = block => block.name ? t('Block ','区组 ')+block.name : t('Plots','小区');
 const center = p => [-(p.minY+p.maxY)/2,(p.minX+p.maxX)/2];
 let field, currentPlot, bounds, highlight, currentMarker;
+
+// A long plot label or the keyboard can change the map viewport independently of the window.
+if (window.ResizeObserver) {
+    new ResizeObserver(() => map.invalidateSize({animate:false})).observe(el('map'));
+}
 
 function fit() {
     if (bounds) map.fitBounds(bounds,{padding:[12,12],maxZoom:0,animate:false});
@@ -58,7 +64,11 @@ el('search').onsubmit = event => {
     clearMatches();
     if (!field || !query.value.trim()) return;
     const needle = query.value.trim().toLowerCase();
-    const matches = field.plots.filter(p => p.id.toLowerCase() === needle || p.number.toLowerCase() === needle);
+    const matches = field.plots.filter(p => p.id.toLowerCase() === needle || p.number.toLowerCase() === needle
+        || (p.accession && p.accession.toLowerCase() === needle));
+    // A unique ID must stay reachable even if a shared accession has over 30 hits.
+    const exact = field.byId.get(query.value.trim()) || matches.find(p => p.id.toLowerCase() === needle);
+    if (exact && matches[0] !== exact) matches.unshift(...matches.splice(matches.indexOf(exact),1));
     if (matches.length === 1) { choose(matches[0]); return; }
     const panel = el('matches');
     panel.hidden = false;
@@ -66,7 +76,8 @@ el('search').onsubmit = event => {
     // Duplicate printed numbers are common in block designs. Present their unique IDs.
     for (const p of matches.slice(0,30)) {
         const button = document.createElement('button');
-        button.textContent = blockName(p.block)+' · '+p.number+' ('+p.id+')';
+        button.textContent = blockName(p.block)+' · '+p.number+(p.id===p.number?'':' ('+p.id+')')
+            +(p.accession?' · '+p.accession:'');
         button.onclick = () => choose(p);
         panel.append(button);
     }
@@ -77,7 +88,7 @@ async function load() {
     if (!response.ok) throw new Error('design');
     const data = await response.json();
     el('summary').textContent = data.complete+'/'+data.total+t(' plots complete',' 个小区已完成');
-    el('current').disabled = !data.current;
+    el('current').hidden = !data.current;
     if (!data.total) return;
     field = arrange(data);
     bounds = L.latLngBounds([[-field.height,0],[0,field.width]]);

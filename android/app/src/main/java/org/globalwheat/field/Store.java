@@ -132,8 +132,16 @@ final class Store extends SQLiteOpenHelper {
         return id;
     }
     synchronized boolean removeEmpty(long project,long id) {
-        return getWritableDatabase().delete("sessions","id=? AND project=? AND NOT EXISTS (SELECT 1 FROM photos WHERE session=?) AND (SELECT count(*) FROM sessions WHERE project=?)>1",
-                new String[]{""+id,""+project,""+id,""+project})==1;
+        return removeSessionWithoutPhotos(project,id,"");
+    }
+
+    synchronized boolean removeSessionWithoutPhotos(long project,long id,String confirmedRevision) {
+        // An empty revision permits deleting only a session without a saved map.
+        return getWritableDatabase().delete("sessions","id=? AND project=? "
+                +"AND NOT EXISTS (SELECT 1 FROM photos WHERE session=?) "
+                +"AND COALESCE((SELECT revision FROM session_routes WHERE session=?),'')=? "
+                +"AND (SELECT count(*) FROM sessions WHERE project=?)>1",
+                new String[]{""+id,""+project,""+id,""+id,confirmedRevision,""+project})==1;
     }
     synchronized long moveToNewProject(List<Photo> items,String name) {
         return moveToNewProject(items,name,null);

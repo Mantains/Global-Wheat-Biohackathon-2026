@@ -774,6 +774,8 @@ public class MainActivity extends FieldActivity {
     }
     void settings() {
         LinearLayout panel=column();pad(panel,22,10);
+        panel.addView(text(getString(R.string.app_name)+"  "+BuildConfig.VERSION_NAME+
+                s(" · Build "," · 构建 ")+BuildConfig.VERSION_CODE,14,GRAY,false));
         Switch auto=new Switch(this);
         auto.setText(s("Auto-upload","自动上传"));auto.setTextSize(17);auto.setTextColor(INK);
         auto.setTypeface(Typeface.DEFAULT_BOLD);auto.setMinHeight(dp(48));auto.setChecked(automatic());panel.addView(auto);
@@ -806,7 +808,6 @@ public class MainActivity extends FieldActivity {
         if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),14,RED,false));
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
         if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
-        gap(panel,12);panel.addView(text(getString(R.string.app_name)+"  "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")",14,GRAY,false));
         ScrollView wrap=new ScrollView(this);wrap.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(s("Settings","设置")).setView(wrap)
             .setNegativeButton(s("Cancel","取消"),null)

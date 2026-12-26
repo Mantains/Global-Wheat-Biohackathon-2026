@@ -4,6 +4,8 @@ English · [简体中文](README.zh-CN.md)
 
 WheatVision is an Android client for collecting wheat photos in the field. A researcher can capture a session offline, submit selected work to the team gateway, inspect saved masks and counts, and export the records for analysis.
 
+[Download Android test builds](https://github.com/Mantains/Global-Wheat-Biohackathon-2026/releases) and check the version at the top of **Settings**. In 1.18.0 and later, try **Capture → Preview sample plot map** in an empty session or **Plot map** in a planned session.
+
 **Android integration branch** · `android/wheatfield` · [Build history](android/CHANGELOG.md) · [Current build metadata](android/version.properties)
 
 | I want to… | Start here |

@@ -37,7 +37,24 @@ final class FieldDesignPreviewChecks {
         try {
             long sample=fixture.session(1,0,"300-accession trial");
             test.runOnMainSync(()->{a.project=1;a.tab=0;a.detail=0;a.library.session=sample;a.draw(false);});
+            click(test,"Preview sample plot map");
+            WebView preview=ready(test,"0/900 plots complete");
+            check(test,preview,"!currentPlot && el('current').hidden");
+            check(test,preview,"el('controls').contains(zoom.getContainer())");
+            String overview=js(test,preview,"map.getZoom()");
+            js(test,preview,"document.querySelector('.leaflet-control-zoom-in').click()");
+            check(test,preview,"map.getZoom()>"+overview);
+            js(test,preview,"query.value='acc-027';el('find').click()");
+            check(test,preview,"document.querySelectorAll('#matches button').length===3");
+            click(test,"Close");
+            if(a.field.current(sample).total()!=0)throw new AssertionError("Sample installed a field design");
             roundTripSample(test,a,csv,evidence);
+            selectAccession(test,a,sample);
+            if(fixture.removeEmpty(1,sample))throw new AssertionError("Deleted a planned session as empty");
+            test.runOnMainSync(()->{a.tab=3;a.library.kind=null;a.library.collapsed=false;a.draw(false);});
+            click(test,"Plot map");
+            ready(test,"0/900 plots complete");
+            click(test,"Close");
             Files.write(csv.toPath(),design.getBytes(StandardCharsets.UTF_8));
             test.runOnMainSync(()->{a.project=1;a.tab=0;a.detail=0;a.library.session=session;a.draw(false);});
             click(test,"Import field design");
@@ -53,13 +70,13 @@ final class FieldDesignPreviewChecks {
             FieldRoute.Ticket current=FieldRoute.current(fixture.getReadableDatabase(),session);
             if(!current.plot().equals("002"))throw new AssertionError("Unexpected active plot");
             test.runOnMainSync(()->a.draw(false));
-            click(test,"Review field design");
+            click(test,"Plot map");
             WebView web=ready(test,"1/6 plots complete");
             check(test,web,"el('selection').textContent.includes('002') && el('selection').textContent.includes('1/2')");
             if(evidence)capture(test,a,"field-design");
             click(test,"Close");
             test.runOnMainSync(()->{a.tab=2;a.draw(false);});
-            click(test,"Review field design");
+            click(test,"Plot map");
             ready(test,"1/6 plots complete");
             click(test,"Close");
             long other=fixture.session(1,0,"Evening plots");
@@ -71,7 +88,7 @@ final class FieldDesignPreviewChecks {
             }
             FieldRoute.install(fixture.getWritableDatabase(),other,large);
             test.runOnMainSync(()->{a.library.all=true;a.draw(false);});
-            click(test,"Review field design");
+            click(test,"Plot map");
             View evening=find(test,"Evening plots");
             test.runOnMainSync(()->{
                 View parent=evening;
@@ -93,6 +110,7 @@ final class FieldDesignPreviewChecks {
             check(test,big,"document.querySelectorAll('#matches button').length>1");
             js(test,big,"query.value='E12000';el('find').click()");
             check(test,big,"el('selection').textContent.includes('E12000') && el('selection').textContent.includes('Block B120') && map.getZoom()>=0");
+            awaitFrame(test,big);
             // Real screen tap on the adjacent tile. Leaflet handles the touch and spatial lookup.
             String point=js(test,big,"(()=>{const q=map.latLngToContainerPoint(center(field.byId.get('E11999'))), r=el('map').getBoundingClientRect();return [(q.x+r.left)/innerWidth,(q.y+r.top)/innerHeight]})()");
             org.json.JSONArray xy=new org.json.JSONArray(point);
@@ -113,6 +131,31 @@ final class FieldDesignPreviewChecks {
             if(!current.equals(FieldRoute.current(fixture.getReadableDatabase(),session)))
                 throw new AssertionError("Preview changed the sampling route");
         } finally {test.runOnMainSync(()->a.library.all=allSessions);test.removeMonitor(monitor);csv.delete();}
+    }
+
+    private static void selectAccession(Instrumentation test, MainActivity a, long session) throws Exception {
+        click(test,"Choose plot");
+        View window=find(test,a.getString(android.R.string.cancel)).getRootView();
+        test.runOnMainSync(()->{
+            android.widget.SearchView search=window.findViewWithTag("plot-search");
+            search.setQuery("acc-027",false);
+        });
+        long deadline=SystemClock.elapsedRealtime()+10000;
+        while(SystemClock.elapsedRealtime()<deadline) {
+            FutureTask<Boolean> choose=new FutureTask<>(()->{
+                android.widget.ListView list=window.findViewWithTag("plot-results");
+                if(!list.isEnabled() || list.getCount()!=3 || list.getChildCount()<2)return false;
+                return list.performItemClick(list.getChildAt(1),1,list.getItemIdAtPosition(1));
+            });
+            test.runOnMainSync(choose);
+            if(choose.get()) {
+                if(!a.field.current(session).plot().equals("B2-P158"))
+                    throw new AssertionError("Filtered choice changed the wrong plot");
+                return;
+            }
+            SystemClock.sleep(60);
+        }
+        throw new AssertionError("Could not select the second plot for ACC-027");
     }
 
     private static void roundTripSample(Instrumentation test,MainActivity a,File csv,boolean evidence) throws Exception {
@@ -176,10 +219,19 @@ final class FieldDesignPreviewChecks {
         for(int step=0;step<=6;step++) {
             int action=step==0?MotionEvent.ACTION_DOWN:step==6?MotionEvent.ACTION_UP:MotionEvent.ACTION_MOVE;
             MotionEvent event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x+drag*step/6,y,0);
+            event.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
             test.runOnMainSync(()->web.dispatchTouchEvent(event));
             event.recycle();
             SystemClock.sleep(20);
         }
+    }
+
+    private static void awaitFrame(Instrumentation test, WebView web) throws Exception {
+        CompletableFuture<Void> rendered=new CompletableFuture<>();
+        test.runOnMainSync(()->web.postVisualStateCallback(1,new WebView.VisualStateCallback() {
+            @Override public void onComplete(long requestId) { rendered.complete(null); }
+        }));
+        rendered.get(5,TimeUnit.SECONDS);
     }
 
     private static void pinch(Instrumentation test,WebView web) {
