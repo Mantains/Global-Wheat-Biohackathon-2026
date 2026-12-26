@@ -1,10 +1,12 @@
-# WheatField Android 版本记录
+# WheatVision Android 版本记录
 
 [English](CHANGELOG.md)
 
 构建代码以 APK 清单为准。历史链接指向 Android 分支上的源代码提交。1.3.1 之前的版本沿用原有的两段式版本号。这些开发构建供田间试用。
 
 ## 未发布
+
+- 应用更名为 WheatVision，在安卓桌面上可通过 Global Wheat 标志找到。
 
 - 在 GWHS 综合分析结果中点按穗下节或其他结构，即可查看已保存的掩膜和测量值。小穗计数只统计小穗。
 

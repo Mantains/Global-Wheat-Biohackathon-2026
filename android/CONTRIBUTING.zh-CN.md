@@ -1,4 +1,4 @@
-# 参与 WheatField 开发
+# 参与 WheatVision 开发
 
 [English](CONTRIBUTING.md)
 

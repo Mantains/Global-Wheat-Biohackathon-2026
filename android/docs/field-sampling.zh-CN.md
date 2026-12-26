@@ -39,4 +39,4 @@
 
 田间设计表遵循 PhenoApps Field Book 的每行一个条目约定。Apache Commons CSV 负责读取含引号的字段以及字段中的换行。可选列会随采集一起保存。随机完全区组示例包含 3 个区组，每个区组各有 300 份合成种质材料，排成 15 行 × 20 列，每个小区目标为 3 张照片。要用 Python 重现分配，对每个区组先按升序列出 ACC-001 至 ACC-300，再执行 `random.Random(20261210 + block_number - 1).shuffle(accessions)`。将结果逐行填入实体小区，每行从左到右排列。CSV 记录按蛇形路线排列，偶数行沿列号逆序访问。[示例田间设计表](../app/src/main/assets/field-design.csv) · [Field Book 字段格式](https://github.com/PhenoApps/Field-Book/blob/main/docs/fields.md) · [Apache Commons CSV](https://commons.apache.org/proper/commons-csv/)
 
-CanHub 的 Android Image Cropper 提供选区手柄。Android ImageDecoder 对确认的选区校正方向并缩放。AndroidX WorkManager 管理联网条件和重试。WheatField 负责小区采集记录的事务及逐穗响应的关联关系。[CanHub Android Image Cropper](https://github.com/CanHub/Android-Image-Cropper)
+CanHub 的 Android Image Cropper 提供选区手柄。Android ImageDecoder 对确认的选区校正方向并缩放。AndroidX WorkManager 管理联网条件和重试。WheatVision 负责小区采集记录的事务及逐穗响应的关联关系。[CanHub Android Image Cropper](https://github.com/CanHub/Android-Image-Cropper)

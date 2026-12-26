@@ -1,4 +1,4 @@
-# WheatField working agreements
+# WheatVision working agreements
 
 English · [简体中文](AGENTS.zh-CN.md)
 

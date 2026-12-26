@@ -2,7 +2,7 @@
 
 [English](field-traceability.md)
 
-WheatField 会随每次采集保留原始试验、采集批次和小区信息。操作步骤见[田间操作指南](field-guide.zh-CN.md)，相应列名见[导出参考](export-reference.zh-CN.md)。
+WheatVision 会随每次采集保留原始试验、采集批次和小区信息。操作步骤见[田间操作指南](field-guide.zh-CN.md)，相应列名见[导出参考](export-reference.zh-CN.md)。
 
 ## 随照片保留的信息
 
@@ -24,7 +24,7 @@ WheatField 会随每次采集保留原始试验、采集批次和小区信息。
 
 ## 社区实践与应用范围
 
-| 参考 | WheatField 可借鉴的做法 | 正式交换数据所需的工作 |
+| 参考 | WheatVision 可借鉴的做法 | 正式交换数据所需的工作 |
 | --- | --- | --- |
 | MIAPPE | 描述研究、种质材料、试验因素、观测单元和观测变量。若测量单位是实体小区，可将小区对应到观测单元。采集批次提供时间及采集背景。[MIAPPE 概览](https://www.miappe.org/overview/) | 和研究负责人共同填写试验检查表。标明材料，并为每个正式变量明确性状、方法和量表。 |
 | BrAPI v2.1 | 将图像关联到观测单元。单独记录小区布局或几何形状、相机位置、图像时间戳和文件名。[观测单元](https://github.com/plantbreeding/BrAPI/tree/brapi-V2.1/Specification/BrAPI-Phenotyping/ObservationUnits) · [图像](https://github.com/plantbreeding/BrAPI/tree/brapi-V2.1/Specification/BrAPI-Phenotyping/Images) | 约定接收系统中的研究 ID 和单元 ID，实现数据交换，并在接收端验证。 |

@@ -1,10 +1,12 @@
-# WheatField Android history
+# WheatVision Android history
 
 [简体中文](CHANGELOG.zh-CN.md)
 
 Build numbers come from the APK manifest. Historical links point to source commits on the Android branch. Versions before 1.3.1 retain their original two-part names. These are development builds for field evaluation.
 
 ## Unreleased
+
+- Find the app on the Android home screen under its new name, WheatVision, with the Global Wheat logo.
 
 - Tap a peduncle or another structure in a GWHS full profile to inspect its saved mask and measurements. Only spikelets contribute to the spikelet count.
 

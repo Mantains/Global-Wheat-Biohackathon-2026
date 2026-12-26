@@ -1,4 +1,4 @@
-# WheatField 项目工作约定
+# WheatVision 项目工作约定
 
 [English](AGENTS.md) · 简体中文
 

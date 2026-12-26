@@ -255,7 +255,7 @@ public class MainActivity extends FieldActivity {
             flex(bar,captureHeading(currentPhoto,true));
         } else {
             View accent=new View(this);round(accent,BRAND,2);bar.addView(accent,dp(5),dp(26));gap(bar,9);
-            flex(bar,text(tab==3?s("Library","资料库"):tab==1?s("Queue","队列"):"WheatField",21,INK,true));
+            flex(bar,text(tab==3?s("Library","资料库"):tab==1?s("Queue","队列"):getString(R.string.app_name),21,INK,true));
         }
         bar.addView(button(s("Settings","设置"),GREEN,WHITE,this::settings));
         root.addView(bar);
@@ -806,7 +806,7 @@ public class MainActivity extends FieldActivity {
         if(paused())panel.addView(text(s("Queue is paused. Resume it in Queue.","队列已暂停。请前往队列恢复。"),14,RED,false));
         panel.addView(text(s("Android Keystore protects your key. Uploads go to api.global-wheat.com. Clearing the key stops future uploads.","密钥由 Android Keystore 保护。图片将上传至 api.global-wheat.com。清除密钥会停止后续上传。"),14,GRAY,false));
         if(tab==2)panel.addView(text(s("After enabling uploads or changing the key here, resume in Queue.","在此开启自动上传或更改密钥后，请前往队列恢复上传。"),14,GRAY,false));
-        gap(panel,12);panel.addView(text("WheatField  "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")",14,GRAY,false));
+        gap(panel,12);panel.addView(text(getString(R.string.app_name)+"  "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")",14,GRAY,false));
         ScrollView wrap=new ScrollView(this);wrap.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(s("Settings","设置")).setView(wrap)
             .setNegativeButton(s("Cancel","取消"),null)

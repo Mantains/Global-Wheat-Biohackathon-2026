@@ -1,8 +1,8 @@
-# Read a WheatField project export
+# Read a WheatVision project export
 
 [简体中文](export-reference.zh-CN.md)
 
-Choose **Library → Export entire project**, then select a writable destination folder in the Android file picker. WheatField writes a ZIP and a directory with the same base name, such as `WheatField_Trial-A_20261210-153000.zip` and `WheatField_Trial-A_20261210-153000/`. Open the directory to inspect the CSVs, photos and results. Share the ZIP to send the same files together. Allow space for both copies. WheatField adds a suffix such as ` (2)` to both names if either name already exists. If the app reports an incomplete export, check the destination for partial files before retrying.
+Choose **Library → Export entire project**, then select a writable destination folder in the Android file picker. WheatVision writes a ZIP and a directory with the same base name, such as `WheatField_Trial-A_20261210-153000.zip` and `WheatField_Trial-A_20261210-153000/`. Open the directory to inspect the CSVs, photos and results. Share the ZIP to send the same files together. Allow space for both copies. WheatVision adds a suffix such as ` (2)` to both names if either name already exists. If the app reports an incomplete export, check the destination for partial files before retrying.
 
 The Library button shows the number of distinct photos and the number of analyses in the project. Each export covers all records currently filed in the project, including waiting, failed and repeated analyses. Start with `records.csv`, then open the image named in `image_path`. To compare predictions, select a completed run and join the relevant results table using its record ID.
 

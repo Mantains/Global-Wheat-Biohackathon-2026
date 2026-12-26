@@ -1,10 +1,12 @@
-# WheatField field guide
+# WheatVision field guide
 
 [简体中文](field-guide.zh-CN.md)
 
-WheatField captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. See [Models and parameters](#models-and-parameters) for current upload controls.
+WheatVision captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. See [Models and parameters](#models-and-parameters) for current upload controls.
 
 ## Start a traceable collection
+
+On the Android home screen, tap **WheatVision**, marked with the Global Wheat logo.
 
 Enter an existing experiment ID when creating the project or accept the suggestion derived from its name. Set the first session ID in the same form. Each new session accepts its own collection ID. Use Project details or Session details to enter a WGS84 reference point. A session inherits its project location until it has its own point. IDs already associated with a photo are permanent.
 
@@ -158,7 +160,7 @@ Example coordinates use the saved JPEG, with origin at the top left. Use one JSO
 
 For the file layout, individual CSV columns, join keys and worked geometry conventions, see the [project export reference](export-reference.md).
 
-Choose **Library → Export entire project**. The button shows the number of unique photos and analysis records across all sessions. Select a writable destination folder with space for both copies. WheatField saves a shareable ZIP and a matching directory. Open the directory to inspect the files directly.
+Choose **Library → Export entire project**. The button shows the number of unique photos and analysis records across all sessions. Select a writable destination folder with space for both copies. WheatVision saves a shareable ZIP and a matching directory. Open the directory to inspect the files directly.
 
 Start with `manifest.json` to find each analysis workflow, its model steps and the relative path for every saved step. A step without a saved result is marked `no_saved_result` with an empty path. Join analysis results on `record_id`. Filter `field_design.csv` or `records.csv` by block. The export includes project records in `records.csv`, instance coordinates and scores in `objects.csv`, and a named JPEG for each analysis. Use `image_path` and `raw_result_path` to find the image and main saved prediction in either export. Use the manifest for additional passes and interrupted runs. The `target` and `parameters_json` columns identify each analysis. Version 1.1 uses `instances` in place of the earlier `heads` column. Boxes use `[x,y,width,height]`. COCO RLE size is `[height,width]` and runs traverse columns.
 

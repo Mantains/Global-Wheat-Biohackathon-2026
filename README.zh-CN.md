@@ -1,8 +1,8 @@
-# WheatField · 全球小麦 BioHackathon
+# WheatVision · 全球小麦 BioHackathon
 
 [English](README.md) · 简体中文
 
-WheatField 是用于田间小麦表型采集的 Android 应用。研究人员可以离线按小区采集照片，联网后将选定的分析任务提交到团队网关，在手机上查看已保存的掩膜和计数，并导出照片、结果和元数据。
+WheatVision 是用于田间小麦表型采集的 Android 应用。研究人员可以离线按小区采集照片，联网后将选定的分析任务提交到团队网关，在手机上查看已保存的掩膜和计数，并导出照片、结果和元数据。
 
 **Android 集成分支** · `android/wheatfield` · [版本历史](android/CHANGELOG.zh-CN.md) · [当前构建版本](android/version.properties)
 

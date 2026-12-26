@@ -1,4 +1,4 @@
-# 构建 WheatField
+# 构建 WheatVision
 
 [English](README.md) · 简体中文
 

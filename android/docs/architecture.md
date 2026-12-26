@@ -4,7 +4,7 @@
 
 [Production code](../app/src/main/java/org/globalwheat/field/) · [JVM tests](../app/src/test/java/org/globalwheat/field/) · [Device checks](../app/src/androidTest/java/org/globalwheat/field/)
 
-WheatField has one application module. Classes share the `org.globalwheat.field` package and use package-private contracts. Keep those access boundaries when extracting a feature. The table maps current responsibilities to source files.
+WheatVision has one application module. Classes share the `org.globalwheat.field` package and use package-private contracts. Keep those access boundaries when extracting a feature. The table maps current responsibilities to source files.
 
 | Area | Entry points | Contract |
 | --- | --- | --- |

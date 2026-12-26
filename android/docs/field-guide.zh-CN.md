@@ -1,10 +1,12 @@
-# WheatField 田间操作指南
+# WheatVision 田间操作指南
 
 [English](field-guide.md)
 
-WheatField 可拍摄田间照片、将待处理工作离线加入队列，并向 [Global Wheat 网关](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway)发送经标准化处理的 JPEG。[归档的 v1.1 模型指南](reference/model-guide-v1.1.docx)描述当时的网关。当前上传参数见[模型与参数](#模型与参数)。
+WheatVision 可拍摄田间照片、将待处理工作离线加入队列，并向 [Global Wheat 网关](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway)发送经标准化处理的 JPEG。[归档的 v1.1 模型指南](reference/model-guide-v1.1.docx)描述当时的网关。当前上传参数见[模型与参数](#模型与参数)。
 
 ## 开始可追溯的采集
+
+在安卓桌面上点按带有 Global Wheat 标志的 **WheatVision**。
 
 创建项目时，填写已有的试验编号，也可以采用根据项目名称生成的建议编号。在同一表单中设置首个采集批次的编号。每个新批次可填写自己的采集编号。在**项目详情**或**批次详情**中可填写 WGS84 参考点。采集批次在设置自己的位置前会继承项目位置。已经关联到照片的编号会永久保留。
 
@@ -158,7 +160,7 @@ SPROUT 综合分析的项目 ZIP 另外提供 `spikelets.csv`，每个实例一�
 
 文件布局、CSV 各列、关联键和坐标示例见[项目导出参考](export-reference.zh-CN.md)。
 
-选择**资料库 → 导出整个项目**。按钮显示所有批次中不同照片的数量和分析记录数。选择可写的目标文件夹，确认有足够空间保存两份数据。WheatField 会保存可分享的 ZIP 和同内容的文件夹。打开文件夹可直接查看文件。
+选择**资料库 → 导出整个项目**。按钮显示所有批次中不同照片的数量和分析记录数。选择可写的目标文件夹，确认有足够空间保存两份数据。WheatVision 会保存可分享的 ZIP 和同内容的文件夹。打开文件夹可直接查看文件。
 
 从 `manifest.json` 查阅每条分析所用的流程、模型步骤及各个已保存步骤的相对路径。未保存响应的步骤标记为 `no_saved_result`，路径留空。按 `record_id` 关联分析结果。可在 `field_design.csv` 或 `records.csv` 中按区组筛选。导出包含 `records.csv` 中的项目记录、`objects.csv` 中的实例坐标和分数，以及为每条分析命名的 JPEG。在文件夹或 ZIP 中，可用 `image_path` 和 `raw_result_path` 找到图像和主要预测响应。其他分析步骤和中断的运行可查阅清单。`target` 和 `parameters_json` 标明每次分析的目标与参数。1.1 版用 `instances` 代替早期的 `heads` 列。边框使用 `[x,y,width,height]`。COCO RLE 的尺寸顺序是 `[height,width]`，游程按列遍历。
 

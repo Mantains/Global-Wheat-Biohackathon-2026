@@ -1,8 +1,8 @@
-# WheatField · Global Wheat BioHackathon
+# WheatVision · Global Wheat BioHackathon
 
 English · [简体中文](README.zh-CN.md)
 
-WheatField is an Android client for collecting wheat photos in the field. A researcher can capture a session offline, submit selected work to the team gateway, inspect saved masks and counts, and export the records for analysis.
+WheatVision is an Android client for collecting wheat photos in the field. A researcher can capture a session offline, submit selected work to the team gateway, inspect saved masks and counts, and export the records for analysis.
 
 **Android integration branch** · `android/wheatfield` · [Build history](android/CHANGELOG.md) · [Current build metadata](android/version.properties)
 

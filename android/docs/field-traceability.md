@@ -2,7 +2,7 @@
 
 [简体中文](field-traceability.zh-CN.md)
 
-WheatField keeps the original experiment, session and plot alongside each acquisition. Use the [field guide](field-guide.md) for the controls and the [export reference](export-reference.md) for the corresponding columns.
+WheatVision keeps the original experiment, session and plot alongside each acquisition. Use the [field guide](field-guide.md) for the controls and the [export reference](export-reference.md) for the corresponding columns.
 
 ## What should follow a photo
 
@@ -24,7 +24,7 @@ A researcher can photograph a detached ear in the laboratory. That photo should 
 
 ## Community practices and scope
 
-| Reference | What WheatField can reuse | Work needed for formal exchange |
+| Reference | What WheatVision can reuse | Work needed for formal exchange |
 | --- | --- | --- |
 | MIAPPE | Describe the study, biological material, experimental factors, observation units and observed variables. Map the physical plot to an observation unit when the plot is the measured unit. A sampling visit supplies timing and collection context. [MIAPPE overview](https://www.miappe.org/overview/) | Complete the experiment checklist with the study lead. Identify the material and specify trait, method and scale for each formal variable. |
 | BrAPI v2.1 | Link an image to an observation unit. Keep the plot's layout or geometry separate from the camera position, image timestamp and filename. [Observation units](https://github.com/plantbreeding/BrAPI/tree/brapi-V2.1/Specification/BrAPI-Phenotyping/ObservationUnits) · [Images](https://github.com/plantbreeding/BrAPI/tree/brapi-V2.1/Specification/BrAPI-Phenotyping/Images) | Agree on the receiving system's study and unit IDs, implement the exchange and validate it with that system. |
