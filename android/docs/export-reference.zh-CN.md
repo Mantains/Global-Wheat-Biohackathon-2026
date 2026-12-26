@@ -1,8 +1,8 @@
-# 阅读 WheatField 项目导出文件
+# 阅读 WheatVision 项目导出文件
 
 [English](export-reference.md)
 
-选择 **资料库 → 导出整个项目**，然后在 Android 文件选择器中选择一个可写的目标文件夹。WheatField 会在其中生成同名的 ZIP 压缩包和文件夹，例如 `WheatField_Trial-A_20261210-153000.zip` 和 `WheatField_Trial-A_20261210-153000/`。打开文件夹即可查看 CSV、照片和分析结果。分享 ZIP 可一次发送同一批文件。请预留两份文件所需的空间。如果任一名称已存在，WheatField 会给两者加上相同的后缀，例如 ` (2)`。如果应用提示导出未完成，请先检查目标文件夹中是否有残留文件，再重试。
+选择 **资料库 → 导出整个项目**，然后在 Android 文件选择器中选择一个可写的目标文件夹。WheatVision 会在其中生成同名的 ZIP 压缩包和文件夹，例如 `WheatField_Trial-A_20261210-153000.zip` 和 `WheatField_Trial-A_20261210-153000/`。打开文件夹即可查看 CSV、照片和分析结果。分享 ZIP 可一次发送同一批文件。请预留两份文件所需的空间。如果任一名称已存在，WheatVision 会给两者加上相同的后缀，例如 ` (2)`。如果应用提示导出未完成，请先检查目标文件夹中是否有残留文件，再重试。
 
 资料库中的导出按钮会显示项目中的照片数和分析次数，同一张照片只计一次。每次导出包含当前归档在项目中的所有记录，包括等待、失败和重复运行的分析。先打开 `records.csv`，再按 `image_path` 找到对应图片。要比较预测结果，请选定一次已完成的分析，再按记录 ID 关联相应的结果表。
 
@@ -14,9 +14,9 @@
 | --- | --- | --- |
 | `manifest.json` | 始终包含 | 导出格式版本、项目汇总、单位、表清单，以及每次分析的模型步骤和结果路径索引。 |
 | `field_design.csv` | 每次项目导出 | 当前采样计划和累计采集数。没有采样计划的采集批次仍有一行，小区字段为空。 |
-| `records.csv` | 始终包含 | 每次分析一行，重复分析各占一行。空项目只有表头。 |
+| `records.csv` | 始终包含 | 每条记录一行，包含仅采集照片和每次重复分析。空项目只有表头。 |
 | `objects.csv` | 始终包含 | 已完成分析的主响应中，每个目标一行。类别掩膜也可能作为一个目标。 |
-| `photos/<image name>.jpg` | 每条记录 | 已校正方向、裁剪并调整尺寸的分析用 JPEG。重复分析通常在文件名中增加 `_run-<id>`。如果预定文件名冲突，相关文件使用 `_photo-<record_id>` 后缀。可用的拍摄时间和相机 GPS 会写入 EXIF。源图像可能仍保存在手机相册中。 |
+| `photos/<image name>.jpg` | 每条记录 | 已校正方向、裁剪并调整尺寸的 JPEG。重复分析通常在文件名中增加 `_run-<id>`。如果预定文件名冲突，相关文件使用 `_photo-<record_id>` 后缀。可用的拍摄时间和相机 GPS 会写入 EXIF。源图像可能仍保存在手机相册中。 |
 | `photos/<id>.json` | 已完成的记录，以及已保存响应的单模型记录 | 网关主响应，包含可用的目标掩膜、警告以及计数、特征或答案等模型字段。对于组合流程，此文件保存主模型的响应。 |
 | `gwhs_spikelets.csv` 和 `profiles/<id>/{structure,symptom,summary}.json` | GWHS 综合分析 | CSV 数据行和本地摘要在分析完成后生成。中断的分析也会导出已保存的各步原始响应。 |
 | `spikelets.csv` 和 `profiles/<id>/{spikelets,development,health,symptoms,spots,peduncle,heads,terminal,summary}.json` | SPROUT 综合分析 | 八个有名称的原始响应和本地摘要。每个已有的原始响应都会导出，CSV 数据行和摘要在分析完成后生成。 |
@@ -54,7 +54,7 @@
 | `image_latitude`, `image_longitude`, `image_location_source`, `image_location_accuracy_m`, `image_location_utc` | 可用时，此处记录拍摄位置实测坐标、定位来源、报告的精度（米）和定位时间。 |
 | `project_latitude`, `project_longitude`, `session_latitude`, `session_longitude`, `plot_latitude`, `plot_longitude`, `image_site_latitude`, `image_site_longitude` | 保存采集时项目、采集批次、小区和图像四个层级的 WGS84 参考坐标。指定到图像的位置表示被拍摄对象的田间位置。 |
 | `field_latitude`, `field_longitude`, `field_location_level` | 生效的被摄对象位置及其来源层级。优先级依次为图像、小区、采集批次、项目。 |
-| `model`, `target`, `parameters_json`, `state`, `error` | 主网关模型 ID、分析目标分组、已保存的请求或流程设置、队列状态和最近一次进度或错误消息。状态包括 `input`、`waiting`、`active`、`failed` 和 `done`。 |
+| `model`, `target`, `parameters_json`, `state`, `error` | 主网关模型 ID、分析目标分组、已保存的请求或流程设置、队列状态和最近一次进度或错误消息。状态包括 `local`、`input`、`waiting`、`active`、`failed` 和 `done`。 |
 | `instances`, `estimated_count` | 已完成分析的实例数，或计数模型提供的独立估计值（可能带小数）。逐穗流程的 `instances` 统计上一级的麦穗数。GWHS 综合分析只统计结构模型识别的小穗。空白表示无可用值或不适用，零可以是已完成的分析结果。 |
 | `width`, `height`, `source_width`, `source_height`, `crop_left`, `crop_top`, `crop_right`, `crop_bottom` | 分析用 JPEG 尺寸、校正方向后的源图尺寸，以及源图中的裁剪边界（像素）。右边界和下边界不包含在裁剪区域内。历史记录可能缺少源图的几何信息。 |
 | `processing_mode`, `max_long_edge`, `jpeg_quality` | 图像处理预设（`fast`、`high` 或 `legacy`）、设定的最长边（像素），以及已知的 JPEG 质量。 |
@@ -91,9 +91,13 @@
 
 计算采样进度时，请以 `field_design.csv` 为起点，这样尚未采样的小区也会显示。计算每个麦穗的小穗数时，请筛选所选分析、关联两张逐穗计数表，并纳入已完成分析且没有小穗的麦穗。计算症状频率时，请使用 `gwhs_spikelets.csv`，保留未匹配及匹配有歧义的分组，并同时报告匹配数与全部结构小穗数。合并统计前，请明确如何选择同一次采集的重复分析。
 
+## 仅采集照片
+
+在 `records.csv` 中筛选 `state=local`，用 `image_path` 打开 JPEG。编号、小区、备注、裁剪范围和可用的时间、位置照常保存。模型、分析目标、参数、分析时间、检测数量和原始响应路径留空。统计检测数时应排除这些空值。仅采集照片计入 `photo_count`，不计入 `analysis_count`。对应的 `workflow` 为 `capture_only`，`steps` 是空数组。
+
 ## 阅读 manifest.json
 
-导出格式版本 1 包含 `photo_count`（去重后的采集数）、`analysis_count`、`tables`（实际写出的 CSV 文件）、`units`，以及 `records` 中每次分析对应的一项。每项包含 `record_id`、`image_id`、`workflow`、`state`、`image_path`、`raw_result_path` 和按顺序排列的 `steps`。`workflow` 的取值为 `single_model`、`gwhs_profile`、`sprout_profile` 或 `spikelets_per_spike`。
+导出格式版本 1 包含 `photo_count`（去重后的采集数）、`analysis_count`、`tables`（实际写出的 CSV 文件）、`units`，以及 `records` 中每条记录对应的一项。每项包含 `record_id`、`image_id`、`workflow`、`state`、`image_path`、`raw_result_path` 和按顺序排列的 `steps`。`workflow` 的取值为 `capture_only`、`single_model`、`gwhs_profile`、`sprout_profile` 或 `spikelets_per_spike`。
 
 每个步骤包含 `step`、`model`、`status` 和 `path`。状态为 `saved` 的步骤包含其 JSON 相对路径，状态为 `no_saved_result` 时路径为空。逐穗分析先列出整图检测步骤，再为已保存的响应中识别出的每个麦穗添加一个带 `spike_id` 的小穗检测步骤。已完成的综合分析还包含 `summary_path`。分析中断时，即使 `raw_result_path` 为空，也请检查 `steps`。
 

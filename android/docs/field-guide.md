@@ -1,10 +1,22 @@
-# WheatField field guide
+# WheatVision field guide
 
 [简体中文](field-guide.zh-CN.md)
 
-WheatField captures field photographs, queues offline work and sends normalized JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. See [Models and parameters](#models-and-parameters) for current upload controls.
+WheatVision saves field photographs and plot progress without an internet connection. Optional analysis sends prepared JPEGs to the [Global Wheat gateway](https://github.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway). The [archived v1.1 model guide](reference/model-guide-v1.1.docx) describes the gateway at that time. See [Models and parameters](#models-and-parameters) for current upload controls.
+
+## Capture without a server
+
+**Capture → Capture only** is selected on first use, including after an upgrade from build 28 or earlier. WheatVision remembers the choice across projects and restarts. You need no team key. The hackathon server is offline, so keep this mode selected for fieldwork.
+
+1. Select the project and session. Import a field design, create plots or collect without a map.
+2. Choose **Camera** or **Gallery**, check the crop and saved resolution, add notes and tap **Save photo**. The record shows **Saved on device** and counts toward the plot target. The camera original also goes to Gallery, where the phone’s backup settings apply.
+3. In **Library**, expand a session and choose **Capture only** to inspect, move or delete records. **Export entire project** includes their JPEGs and metadata. The export contains the prepared copy, so keep gallery originals for full-resolution work.
+
+This mode blocks automatic and manual uploads across projects. A request already sent may finish. Earlier results remain available in Review. When a server is available, **With analysis** asks for confirmation before restoring the previous upload policy. Pending analysis jobs may resume. Capture-only records stay out of the queue permanently. To request a separate analysis later, explicitly import the original again in **With analysis**. That import counts as another capture.
 
 ## Start a traceable collection
+
+On the Android home screen, tap **WheatVision**, marked with the Global Wheat logo.
 
 Enter an existing experiment ID when creating the project or accept the suggestion derived from its name. Set the first session ID in the same form. Each new session accepts its own collection ID. Use Project details or Session details to enter a WGS84 reference point. A session inherits its project location until it has its own point. IDs already associated with a photo are permanent.
 
@@ -14,7 +26,9 @@ Records use the original experiment, session, plot and a number such as `EXP1-S1
 
 New camera originals and exported JPEGs use readable field names and capture numbers. The export table retains the full experiment and session codes and permanent image ID. Existing gallery files keep their names. Images acquired without a plot use `unassigned`. Repeat analyses append the record ID to the exported JPEG filename. In the ZIP, **records.csv** links each image path with its acquisition and analysis metadata. **field_design.csv** includes the project, sessions, planned plots, targets, recorded counts and coordinates even before a plot has any images. The ZIP JPEG embeds the available capture time and camera GPS in EXIF. The assigned field position is recorded in the CSV. UTC columns use ISO 8601; `source_local_time` preserves an original EXIF wall-clock time even when its offset is unknown. The CSV includes SHA-256 hashes for the available original, the normalized analysis input and the exported JPEG. Read the [ZIP and CSV field dictionary](export-reference.md) for all columns and worked join instructions. See [field traceability and community practices](field-traceability.md).
 
-## Field workflow
+## Optional workflow with analysis
+
+Choose **Capture → With analysis** when the gateway is available.
 
 1. Choose the project and session at the top of **Capture**. In **Library → Project actions**, open **Project details** to rename a project, or choose **Export project** or **Delete project**. Open a record to add plot and cultivar notes.
 2. To count wheat heads in the field or spikelets in a close-up, open **Single model** or tap your target if **Wheat heads** and **Spikelets** are already shown. Choose **SPROUT 2** from the model picker, then confirm **Wheat heads** or **Spikelets**. A count of 31 can mean the model reached its limit. Check the overlay before using the count.
@@ -25,23 +39,27 @@ New camera originals and exported JPEGs use readable field names and capture num
 
 ## Sampling by plot
 
+In a session without a design, tap **Preview sample plot map** on Capture or Review. You can inspect all 900 plots offline without saving a file, setting the sampling route or uploading anything. Search for `ACC-027` to see the three blocks in which the accession appears.
+
+Tap **Capture → Choose plot** to search by plot ID, printed number, block or accession and set the next capture location. A tap on the map only inspects a plot. In **Library**, expand the session to open its map. Replacing a map removes progress for IDs absent from the new design. Check the session and plot counts before tapping **Replace map**. Deleting a session with a map also deletes its sampling progress.
+
 On Capture, **Create plots** sets up a walk without a CSV. Enter an optional plot ID prefix, starting number, plot count and target photos per plot. The default target is three. For example, prefix `B-`, starting number `009` and count `3` produce `B-009`, `B-010` and `B-011`. Tap **Preview** to check the IDs and targets, then **Use design** to apply the walk. To sample without a planned walk, use Camera or Gallery directly.
 
 For an existing design, choose **Import field design → Choose CSV**, review the sampling order, then tap **Use design**. **Save sample CSV** saves the 900-plot randomized complete block example. Each of the three blocks contains the same 300 synthetic accessions once. Each plot has a target of three photos. Tap a plot on the map to see its accession. The UTF-8 CSV needs a unique `plot_id` or `plot_number` for each row in walking order. If both are present the ID identifies the plot and the number labels it in the field. Optional `target_images` sets a positive whole-number target. New imports use three when the value is omitted or blank. Older saved designs without a target retain one photo per plot. Optional `latitude` and `longitude` specify the plot location together in WGS84 decimal degrees. Leave both blank to inherit the session or project location. Include block, replicate, treatment and variety as additional columns.
 
-Capture and Prepare photo both show the current block when supplied and the plot number. Prepare photo also displays capture GPS separately from the assigned field location. Gallery imports show “Missing (gallery import)” for the live capture reading. Any available source EXIF is preserved in the saved metadata. After saving the design, **Review field design** opens automatically. Reopen it from Capture or Review. When reviewing all sessions, choose the session whose layout you want to inspect. Drag or pinch the map. Use **Fit field** to see all blocks and **Current plot** to center the map on the active plot. The colors show which plots have zero photos, some photos, or enough photos to meet their target. Zoom in to read plot numbers and saved / target counts. Tap a plot for its position and progress, or enter its full ID or printed number in **Find**. If numbers repeat, choose a block and ID from the matches.
+Capture and Prepare photo both show the current block when supplied and the plot number. Prepare photo also displays capture GPS separately from the assigned field location. Gallery imports show “Missing (gallery import)” for the live capture reading. Any available source EXIF is preserved in the saved metadata. After saving the design, **Plot map** opens automatically. Reopen it from Capture or Review. When reviewing all sessions, choose the session whose layout you want to inspect. Drag or pinch the map. Use **Fit field** to see all blocks and **Current plot** to center the map on the active plot. The colors show which plots have zero photos, some photos, or enough photos to meet their target. Zoom in to read plot numbers and saved / target counts. Tap a plot for its position and progress, or enter its full ID, printed number or accession in **Find**. If numbers repeat, choose a block and ID from the matches.
 
 Within a block, unique non-negative integer `row` and `column` (or `col`) pairs determine positions. A gap between nonconsecutive coordinates occupies one empty space. Blocks appear in first-seen order and wrap to fit the field diagram. When positions are missing or duplicated within a block, its plots follow sampling order from left to right. The diagram shows relative positions within blocks. The preview uses local data and browsing keeps the current capture assignment.
 
 The active plot button on Capture shows saved photos against its target. Tap it for **Edit current plot** to adjust the target and its location, **Choose plot** to revisit another plot, or **Import replacement CSV** or **Create replacement plots** to change the walk. Replacing the design preserves sampling counts for plot IDs shared by both walks. A new session starts a new walk.
 
-After the camera or gallery returns, **Prepare photo** shows the oriented original size. Adjust the rectangular handles or enter pixel coordinates, select the analysis resolution, then tap **Save photo**. **Full image** resets the region. Once the target is reached, saving advances to the next unfinished plot. The walk wraps to earlier unfinished plots if needed. Clear **Move to next plot when target is reached** to take additional views in the same plot. **Skip** keeps the current plot for the next image. Android Back ends the remaining import. Only a successful capture or gallery import adds to the sampling count. Retrying, reanalyzing, moving or deleting a record leaves that acquisition history intact.
+After the camera or gallery returns, **Prepare photo** shows the oriented original size. Adjust the rectangular handles or enter pixel coordinates, select the saved resolution, then tap **Save photo**. **Full image** resets the region. Once the target is reached, saving advances to the next unfinished plot. The walk wraps to earlier unfinished plots if needed. Clear **Move to next plot when target is reached** to take additional views in the same plot. **Skip** keeps the current plot for the next image. Android Back ends the remaining import. Only a successful capture or gallery import adds to the sampling count. Retrying, reanalyzing, moving or deleting a record leaves that acquisition history intact.
 
 For multi-spike photos, choose **Spikelets per spike** on Capture or **Count spikelets per spike** on a completed record. Open **Review → Spikelets per spike**, select the photo, then tap a spike to inspect its spikelets. The export includes `spikes.csv`, `spikelet_instances.csv` and the raw parent and child responses under `spike-runs/`. Join on `record_id` and `spike_id`. Each spikelet box has crop-local and analysis-photo coordinates. The source rectangle and dimensions in `records.csv` relate the analysis JPEG to the original. See the [field sampling and per-spike analysis guide](field-sampling.md).
 
 ## Image processing
 
-On **Capture**, tap **Image processing** above Camera and Gallery. New single-model captures default to **Fast**. Full profile defaults to **High resolution**. The app remembers these two preferences separately. Settings are captured when the camera or picker opens.
+On **Capture**, tap **Image processing** above Camera and Gallery. New single-model captures default to **Fast**. **Capture only** and composite workflows default to **High resolution**. The app remembers all three preferences separately. Settings are captured when the camera or picker opens.
 
 | Mode | Maximum long edge | JPEG quality |
 | --- | --- | --- |
@@ -53,13 +71,13 @@ Both modes correct orientation, preserve aspect ratio, avoid upscaling and encod
 - **Change queued photos.** Open a record or check multiple rows, then tap **Image processing**. Select only editable photos with linked originals. Changing the image preserves model settings and rescales SAM examples. Changes to an existing queue do not schedule an upload. Turn off automatic uploads before capture to allow time for editing.
 - **Run again.** For a completed record, choose another run, then keep the saved JPEG or select a new image setting. Full profile also offers a choice when all sources are linked. The original result stays intact. A model-only edit or a Count spikelets shortcut reuses the saved analysis copy.
 - **Unavailable originals.** Older records and some one-time document providers have no durable link. Import the original again to create a new linked record. If the file changed or access was lost, restore it or reimport it. A failed in-place batch leaves all previous copies intact.
-- **Export.** In records.csv, width and height describe the uploaded copy. The processing_mode, max_long_edge and jpeg_quality columns describe how it was made. Legacy rows have unknown limits. Original URIs and content fingerprints stay private.
+- **Export.** In records.csv, width and height describe the saved JPEG. The processing_mode, max_long_edge and jpeg_quality columns describe how it was made. Legacy rows have unknown limits. Original URIs and content fingerprints stay private.
 
 ## Projects, sessions and records
 
 A **Session** groups photos from one collection visit. Select a project on Capture, then use **+ Session** to start a visit. The app remembers the active session for each project. On upgrade, earlier records stay in their original project under **Session 1**, which you can rename. Repeat analyses inherit their source session. Capture lists the active session. Queue covers every session in the project. Review lets you switch between individual sessions and **All sessions**.
 
-Open **Library** and select a project, expand a session, then choose **All records**, **Wheat heads**, **Spikelets**, **Full profile** or a custom target. The counts here are records, including pending work. Tap **Edit** beside a session to rename it or remove an empty session if the project has another one.
+Open **Library** and select a project, expand a session, then choose **All records**, **Capture only**, **Wheat heads**, **Spikelets**, **Full profile** or a custom target. The counts here are records, including pending work. Tap **Edit** beside a session to rename it or remove an empty session if the project has another one.
 
 Check a record directly in **Capture** or **Library**, or long-press its row. Tap more rows to extend the selection. **All** includes all eligible records in the current list, including unloaded pages. Back or **Cancel** clears the selection. Tap an unselected row outside selection mode to see details and edit notes.
 
@@ -71,7 +89,7 @@ Checkboxes indicate selection only. Analyzed rows show the count, including zero
 
 **Settings** is available from every screen. English is the default. Choose Simplified Chinese or follow the system language (Chinese for zh locales, English otherwise). Project names, notes, API prompts and raw results retain their original text. You can also change the record order, mask highlighting and dense overlay labels. Changing display settings never queues analysis. You can show Settings during screen sharing. Only the team key editor is hidden. Close it on the phone to return to the shared settings.
 
-**Auto-upload** in Settings controls automatic uploads across all projects. Turn it off and save to keep new photos local. An in-flight request may finish. In **Queue**, **Upload once** schedules only the current project’s pending records at the time of the tap. It leaves Auto-upload off. **Pause all** temporarily blocks both modes. Resume does not switch on automatic uploads. Enabling Auto-upload or changing the key in Review requires a manual resume in Queue.
+In **With analysis**, **Auto-upload** controls automatic uploads across all projects. Turning it off leaves new analysis requests queued for manual upload. An in-flight request may finish. In **Queue**, **Upload once** schedules only the current project’s pending records at the time of the tap. It leaves Auto-upload off. **Pause all** temporarily blocks both modes. Resume does not switch on automatic uploads. Enabling Auto-upload or changing the key in Review requires a manual resume in Queue.
 
 ## Full profile for one ear per image
 
@@ -158,8 +176,8 @@ Example coordinates use the saved JPEG, with origin at the top left. Use one JSO
 
 For the file layout, individual CSV columns, join keys and worked geometry conventions, see the [project export reference](export-reference.md).
 
-Choose **Library → Export entire project**. The button shows the number of unique photos and analysis records across all sessions. Select a writable destination folder with space for both copies. WheatField saves a shareable ZIP and a matching directory. Open the directory to inspect the files directly.
+Choose **Library → Export entire project**. The button shows the number of unique photos and analysis records across all sessions. Select a writable destination folder with space for both copies. WheatVision saves a shareable ZIP and a matching directory. Open the directory to inspect the files directly.
 
-Start with `manifest.json` to find each analysis workflow, its model steps and the relative path for every saved step. A step without a saved result is marked `no_saved_result` with an empty path. Join analysis results on `record_id`. Filter `field_design.csv` or `records.csv` by block. The export includes project records in `records.csv`, instance coordinates and scores in `objects.csv`, and a named JPEG for each analysis. Use `image_path` and `raw_result_path` to find the image and main saved prediction in either export. Use the manifest for additional passes and interrupted runs. The `target` and `parameters_json` columns identify each analysis. Version 1.1 uses `instances` in place of the earlier `heads` column. Boxes use `[x,y,width,height]`. COCO RLE size is `[height,width]` and runs traverse columns.
+Start with `manifest.json` to find each analysis workflow, its model steps and the relative path for every saved step. A step without a saved result is marked `no_saved_result` with an empty path. Join analysis results on `record_id`. Filter `field_design.csv` or `records.csv` by block. The export includes project records in `records.csv`, instance coordinates and scores in `objects.csv`, and a named JPEG for each record. Use `image_path` and `raw_result_path` to find the image and main saved prediction in either export. Use the manifest for additional passes and interrupted runs. The `target` and `parameters_json` columns identify each analysis. Version 1.1 uses `instances` in place of the earlier `heads` column. Boxes use `[x,y,width,height]`. COCO RLE size is `[height,width]` and runs traverse columns.
 
-Gallery originals can contain location metadata and may sync through your gallery backup settings. They survive app record deletion and are separate from ZIP exports, which contain the analysis copies. Only upload photographs approved for sharing. Export before uninstalling or clearing app data. Neither the APK nor the exports contain the team key.
+Gallery originals can contain location metadata and may sync through your gallery backup settings. They survive app record deletion and are separate from ZIP exports, which contain the prepared copies. Only upload photographs approved for sharing. Export before uninstalling or clearing app data. Neither the APK nor the exports contain the team key.

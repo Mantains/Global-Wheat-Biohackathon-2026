@@ -16,11 +16,15 @@ public final class FieldDesignPreview extends DialogFragment {
     private static final String TAG="field-design-preview";
     private WebView map;
 
+    static void sample(MainActivity a) {
+        open(a,0);
+    }
+
     static void open(MainActivity a,long session) {
         if(a.isFinishing() || a.getFragmentManager().isStateSaved() || a.getFragmentManager().findFragmentByTag(TAG)!=null)return;
         Bundle args=new Bundle();
         args.putLong("session",session);
-        args.putString("name",a.db.sessions(a.project).get(session));
+        args.putString("name",session==0 ? "" : a.db.sessions(a.project).get(session));
         FieldDesignPreview preview=new FieldDesignPreview();
         preview.setArguments(args);
         preview.show(a.getFragmentManager(),TAG);
@@ -41,7 +45,13 @@ public final class FieldDesignPreview extends DialogFragment {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(dialog.getWindow(),false);
         LinearLayout bar=a.row();
         a.pad(bar,12,4);
-        a.flex(bar,a.text(a.s("Field design","田间设计")+" · "+getArguments().getString("name",""),18,INK,true));
+        long session=getArguments().getLong("session");
+        String title=session==0 ? a.s("Sample plot map","示例小区地图")
+                : a.s("Plot map","小区地图")+" · "+getArguments().getString("name","");
+        android.widget.TextView heading=a.text(title,18,INK,true);
+        heading.setMaxLines(2);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        a.flex(bar,heading);
         bar.addView(a.button(a.s("Close","关闭"),GREEN,MINT,this::dismiss));
         root.addView(bar);
         map=new WebView(a);
@@ -50,7 +60,7 @@ public final class FieldDesignPreview extends DialogFragment {
         map.getSettings().setAllowFileAccess(false);
         map.getSettings().setAllowContentAccess(false);
         map.getSettings().setBlockNetworkLoads(true);
-        map.setWebViewClient(new FieldMapAssets(a.getAssets(),a.db,getArguments().getLong("session")));
+        map.setWebViewClient(new FieldMapAssets(a.getAssets(),a.db,session));
         root.addView(map,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1));
         dialog.setContentView(root);
         map.loadUrl(FieldMapAssets.ORIGIN+"/index.html?lang="+(a.chinese?"zh":"en"));

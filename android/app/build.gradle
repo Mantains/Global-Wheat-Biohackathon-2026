@@ -61,5 +61,5 @@ tasks.register('stageDebug', Copy) {
     dependsOn 'assembleDebug'
     from(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk'))
     into(layout.buildDirectory.dir('distributions'))
-    rename { "WheatField-${releaseInfo.versionName}-${releaseInfo.versionCode}-debug.apk" }
+    rename { "WheatVision-${releaseInfo.versionName}-${releaseInfo.versionCode}-debug.apk" }
 }

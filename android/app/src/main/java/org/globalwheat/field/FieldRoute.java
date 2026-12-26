@@ -30,9 +30,15 @@ final class FieldRoute {
     }
 
     static void install(SQLiteDatabase db,long session,List<FieldPlan.Plot> plots) {
+        install(db,session,plots,current(db,session).revision());
+    }
+
+    static void install(SQLiteDatabase db,long session,List<FieldPlan.Plot> plots,String expectedRevision) {
         if(plots.isEmpty())throw new IllegalArgumentException("Design contains no plots");
         db.beginTransaction();
         try {
+            if(!current(db,session).revision().equals(expectedRevision))
+                throw new IllegalStateException("Field design changed");
             Map<String,Integer> counts = new HashMap<>();
             try (Cursor rows = db.rawQuery("SELECT plot,captured FROM field_plots WHERE session=? AND captured>0",Store.args(session))) {
                 while (rows.moveToNext()) counts.put(rows.getString(0),rows.getInt(1));
@@ -102,6 +108,7 @@ final class FieldRoute {
             if(!expected.equals(current(db,session)) || expected.plot().isEmpty() || !expected.plot().equals(updated.id()))
                 throw new IllegalStateException("Plot changed while editing");
             db.execSQL("UPDATE field_plots SET metadata=? WHERE session=? AND pos=?",new Object[]{updated.metadata(),session,expected.index()});
+            db.execSQL("UPDATE session_routes SET revision=? WHERE session=?",new Object[]{UUID.randomUUID().toString(),session});
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }

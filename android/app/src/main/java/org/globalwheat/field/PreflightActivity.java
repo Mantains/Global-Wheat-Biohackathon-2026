@@ -14,7 +14,7 @@ import android.widget.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** A photo stays outside the queue until the operator confirms the region and upload dimensions. */
+/** Confirm the crop and saved JPEG dimensions before creating a record. */
 public final class PreflightActivity extends FieldActivity {
     private final ExecutorService codec = Executors.newSingleThreadExecutor();
     private ImageSettings settings;
@@ -151,7 +151,8 @@ public final class PreflightActivity extends FieldActivity {
         round(upload, WHITE, 12);
         pad(upload, 12, 12);
         body.addView(upload);
-        upload.addView(text(s("Upload resolution","上传分辨率"), 17, INK, true));
+        upload.addView(text(getIntent().getBooleanExtra("captureOnly",false)
+                ? s("Saved resolution","保存分辨率") : s("Upload resolution","上传分辨率"), 17, INK, true));
         gap(upload, 8);
         LinearLayout modes = row();
         round(modes, PAPER, 12);
@@ -248,7 +249,10 @@ public final class PreflightActivity extends FieldActivity {
         ImageSettings.Size out = crop.output(settings);
         regionSize.setText(String.format(Locale.ROOT, s("Region %d × %d px","选区 %d × %d px"),
                 crop.right()-crop.left(), crop.bottom()-crop.top()));
-        uploadSize.setText(String.format(Locale.ROOT, s("Upload %d × %d px · JPEG quality %d","上传 %d × %d px · JPEG 质量 %d"),
+        String format = getIntent().getBooleanExtra("captureOnly",false)
+                ? s("Save %d × %d px · JPEG quality %d","保存 %d × %d px · JPEG 质量 %d")
+                : s("Upload %d × %d px · JPEG quality %d","上传 %d × %d px · JPEG 质量 %d");
+        uploadSize.setText(String.format(Locale.ROOT, format,
                 out.width(), out.height(), settings.quality()));
     }
     @Override protected void onSaveInstanceState(Bundle out) {

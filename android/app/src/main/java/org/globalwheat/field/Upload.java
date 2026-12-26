@@ -8,13 +8,21 @@ import java.nio.file.*;
 import java.util.concurrent.TimeUnit;
 
 public final class Upload extends Worker {
+    static final String CAPTURE_ONLY = "captureOnly";
+
     public Upload(Context context, WorkerParameters params) { super(context,params); }
+
+    // This must default to true even if WorkManager starts before the first launch after an upgrade.
+    static boolean captureOnly(SharedPreferences prefs) {
+        return prefs.getBoolean(CAPTURE_ONLY,true);
+    }
 
     static boolean automatic(SharedPreferences prefs) {
         return prefs.getBoolean("autoUpload",true);
     }
     static boolean allowed(SharedPreferences prefs,boolean manual) {
-        return prefs.contains("secret") && !prefs.getBoolean("paused",false) && (manual || automatic(prefs));
+        return !captureOnly(prefs) && prefs.contains("secret") && !prefs.getBoolean("paused",false)
+                && (manual || automatic(prefs));
     }
     static void schedule(Context c) {
         if(allowed(Vault.prefs(c),false))enqueue(c,Data.EMPTY);

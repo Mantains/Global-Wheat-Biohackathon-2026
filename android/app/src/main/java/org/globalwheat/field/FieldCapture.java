@@ -26,22 +26,27 @@ final class FieldCapture {
         long session = a.library.session;
         FieldRoute.Ticket t = current(session);
         if (t.total()==0) {
+            sampleEntry();
             LinearLayout actions=a.row();
             a.flex(actions,a.button(a.s("Import field design","导入田间设计"),MainActivity.GREEN,MainActivity.MINT,()->pick(session)));
-            a.gap(actions,4);
+            a.gap(actions,8);
             a.flex(actions,a.button(a.s("Create plots","创建小区"),MainActivity.GREEN,MainActivity.MINT,()->createPlots(session)));
             a.block(actions,6);
             return;
         }
-        previewButton(()->FieldDesignPreview.open(a,session));
+        LinearLayout navigation=a.row();
+        a.flex(navigation,mapButton(session));
+        a.gap(navigation,8);
+        a.flex(navigation,a.button(a.s("Choose plot","选择小区"),MainActivity.GREEN,MainActivity.MINT,()->choose(session)));
+        a.block(navigation,4);
         boolean active=t.index()<t.total();
         String label;
         if (active) {
             int captured=FieldRoute.count(a.db.getReadableDatabase(),session,t.plot());
             label=FieldPlan.position(t.plot(),t.metadata(),a.chinese)+" · "+captured+"/"+FieldPlan.target(t.metadata())
                     +a.s(" photos"," 张照片");
-        } else label=a.s("Sampling complete","采样已完成")+" · "+t.total()+a.s(" plots"," 个小区");
-        a.block(a.button(label+"  ›",MainActivity.GREEN,MainActivity.MINT,()->{
+        } else label=a.s("Sampling complete","采样已完成")+" · "+t.total()+a.s(t.total()==1?" plot":" plots"," 个小区");
+        a.block(a.button(label+"  ›",MainActivity.INK,MainActivity.PAPER,()->{
             java.util.List<String> actions=new java.util.ArrayList<>();
             actions.add(a.s("Choose plot","选择小区"));
             actions.add(a.s("Import replacement CSV","重新导入 CSV"));
@@ -57,25 +62,35 @@ final class FieldCapture {
             }).setNegativeButton(android.R.string.cancel,null).show();
         }),6);
     }
-    private void previewButton(Runnable open) {
-        a.block(a.button(a.s("Review field design","查看田间设计"),MainActivity.GREEN,MainActivity.MINT,open),4);
+    android.widget.TextView mapButton(long session) {
+        return a.button(a.s("Plot map","小区地图"),MainActivity.GREEN,MainActivity.MINT,
+                ()->FieldDesignPreview.open(a,session));
+    }
+
+    private void sampleEntry() {
+        a.block(a.button(a.s("Preview sample plot map","预览示例小区地图"),MainActivity.GREEN,MainActivity.PAPER,
+                ()->FieldDesignPreview.sample(a)),4);
     }
 
     void reviewEntry() {
         if(!a.library.all) {
             long session=a.library.session;
-            if(current(session).total()>0)previewButton(()->FieldDesignPreview.open(a,session));
+            if(current(session).total()>0)a.block(mapButton(session),4);
+            else sampleEntry();
             return;
         }
         java.util.Map<Long,String> sessions=FieldRoute.plannedSessions(a.db.getReadableDatabase(),a.project);
-        if(sessions.isEmpty())return;
+        if(sessions.isEmpty()) {
+            sampleEntry();
+            return;
+        }
         List<Long> ids=new java.util.ArrayList<>(sessions.keySet());
-        previewButton(()->{
+        a.block(a.button(a.s("Plot map","小区地图"),MainActivity.GREEN,MainActivity.MINT,()->{
             if(ids.size()==1)FieldDesignPreview.open(a,ids.get(0));
             else new AlertDialog.Builder(a).setTitle(a.s("Choose a session","选择采集批次"))
                     .setItems(sessions.values().toArray(new String[0]),(dialog,i)->FieldDesignPreview.open(a,ids.get(i)))
                     .setNegativeButton(android.R.string.cancel,null).show();
-        });
+        }),4);
     }
 
     private LinearLayout form() {
@@ -133,22 +148,7 @@ final class FieldCapture {
         });
     }
     void choose(long session) {
-        String revision=current(session).revision();
-        List<FieldRoute.Stop> stops = FieldRoute.stops(a.db.getReadableDatabase(),session);
-        String[] ids = new String[stops.size()];
-        for (int i=0;i<ids.length;i++) {
-            FieldRoute.Stop stop=stops.get(i);
-            FieldPlan.Plot plot=stop.plot();
-            String number=FieldPlan.number(plot.id(),plot.metadata());
-            String name=FieldPlan.position(plot.id(),plot.metadata(),a.chinese);
-            if (!number.equals(plot.id())) name+=" · "+plot.id();
-            ids[i]=name+" · "+stop.captured()+"/"+plot.target()+a.s(" photos"," 张照片");
-        }
-        new AlertDialog.Builder(a).setTitle(a.s("Choose plot","选择小区")).setItems(ids,(d,i) -> {
-            if (!FieldRoute.seek(a.db.getWritableDatabase(),session,revision,i))
-                a.toast(a.s("Field design changed. Choose the plot again.","田间设计已变更，请重新选择小区。"));
-            a.draw(true);
-        }).show();
+        PlotPicker.open(a,session);
     }
     private void pick(long session) {
         new AlertDialog.Builder(a).setTitle(a.s("Import field design","导入田间设计"))
@@ -205,22 +205,33 @@ final class FieldCapture {
     }
     private void prepare(long session, Callable<List<FieldPlan.Plot>> read) {
         long project=a.project;
+        FieldRoute.Ticket previous=current(session);
+        String sessionName=a.db.sessions(project).get(session);
         MainActivity.io.execute(() -> {
             try {
                 List<FieldPlan.Plot> plots=read.call();
-                StringBuilder preview = new StringBuilder(a.s("Sampling order","采样顺序")).append(" · ").append(plots.size()).append("\n");
+                boolean replacing=previous.total()>0;
+                StringBuilder preview=new StringBuilder(a.s("Session: ","批次：")).append(sessionName).append("\n\n");
+                if(replacing) {
+                    preview.append(previous.total()).append(" → ").append(plots.size()).append(a.s(" plots"," 个小区"))
+                            .append("\n").append(a.s("Only matching plot IDs keep their counts. Replacing the map removes other plot progress. Saved photos keep their original labels.",
+                                    "仅相同小区 ID 保留计数，其余小区进度会被移除。已保存照片保留原标签。")).append("\n\n");
+                }
+                preview.append(a.s("Sampling order","采样顺序")).append(" · ").append(plots.size()).append("\n");
                 for(int i=0;i<Math.min(plots.size(),12);i++) preview.append("\n").append(i+1).append(".  ").append(plots.get(i).id())
                         .append(" · ").append(a.s("Target ","目标 ")).append(plots.get(i).target());
                 if(plots.size()>12) preview.append("\n…");
                 a.runOnUiThread(() -> {
                     if(a.isDestroyed()) return;
-                    new AlertDialog.Builder(a).setTitle(a.s("Use this field design?","使用此田间设计？")).setMessage(preview)
-                            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(a.s("Use design","使用设计"),(d,w)->{
+                    String title=replacing?a.s("Replace plot map?","替换小区地图？"):a.s("Use this field design?","使用此田间设计？");
+                    String action=replacing?a.s("Replace map","替换地图"):a.s("Use design","使用设计");
+                    new AlertDialog.Builder(a).setTitle(title).setMessage(preview)
+                            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(action,(d,w)->{
                                 MainActivity.io.execute(()->{
                                     try {
                                         synchronized(a.db) {
                                             if(!a.db.sessions(project).containsKey(session))throw new IllegalStateException();
-                                            FieldRoute.install(a.db.getWritableDatabase(),session,plots);
+                                            FieldRoute.install(a.db.getWritableDatabase(),session,plots,previous.revision());
                                         }
                                         a.runOnUiThread(()->{
                                             if(a.isDestroyed())return;

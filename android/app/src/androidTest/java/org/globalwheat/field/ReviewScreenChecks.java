@@ -84,7 +84,8 @@ final class ReviewScreenChecks {
         fixture.state(active,"active","",0);
         String scratch="settings-"+java.util.UUID.randomUUID();
         android.content.SharedPreferences prefs=a.getSharedPreferences(scratch,Activity.MODE_PRIVATE);
-        prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",false).apply();
+        prefs.edit().putBoolean("secret",true).putBoolean("autoUpload",false)
+                .putBoolean(Upload.CAPTURE_ONLY,false).apply();
         android.content.SharedPreferences previous=a.prefs;
         FutureTask<Void> verify=new FutureTask<>(()->{
             a.prefs=prefs;
@@ -138,9 +139,60 @@ final class ReviewScreenChecks {
             test.runOnMainSync(hierarchy);
             if(!hierarchy.get()) throw new AssertionError("Field label should be more prominent than the model");
             if(evidence) capture(test,a,"record-labels");
+            verifyLocalCapture(test,a,fixture,uri,project,session,evidence);
         } finally {
             a.library.kind=kind;
             fixture.delete(fixture.photos(project));
+        }
+    }
+
+    private static void verifyLocalCapture(Instrumentation test, MainActivity a, Store db, Uri uri,
+                                           long project, long session, boolean evidence) throws Exception {
+        String scratch="capture-"+java.util.UUID.randomUUID();
+        android.content.SharedPreferences previous=a.prefs;
+        android.content.SharedPreferences prefs=a.getSharedPreferences(scratch,Activity.MODE_PRIVATE);
+        db.add(project,session,uri,null,ImageSettings.HIGH,OriginalLink.retain(a,uri,false));
+        Store.Photo photo=db.photos(project).get(0);
+        try {
+            test.runOnMainSync(()->{
+                a.prefs=prefs;
+                a.tab=0; a.detail=0; a.draw(false);
+            });
+            await(test,a,"Saved on device  ·  "+a.date(photo));
+            if(evidence) capture(test,a,"capture-only");
+            FutureTask<Void> check=new FutureTask<>(()->{
+                LibraryChecks.check(PreflightChecks.find(a.root,"Capture only").isSelected());
+                LibraryChecks.check(a.capture.request()==null && PreflightChecks.find(a.root,"Parameters")==null);
+                a.tab=1; a.draw(false);
+                LibraryChecks.check(PreflightChecks.find(a.root,photo.trace().displayLabel())==null);
+                a.tab=3; a.library.kind="local"; a.draw(false);
+                LibraryChecks.check(PreflightChecks.find(a.root,photo.trace().displayLabel())!=null);
+                a.detail=photo.id(); a.draw(false);
+                LibraryChecks.check(PreflightChecks.find(a.root,"Saved on device")!=null);
+                // Recreating the Activity must preserve a local batch even if the global mode changes.
+                android.os.Bundle state=new android.os.Bundle();
+                state.putBoolean("intakeLocal",true);
+                state.putLong("pendingSession",session);
+                state.putStringArrayList("pendingIntake",new java.util.ArrayList<>(
+                        java.util.Arrays.asList(uri.toString(),uri.toString())));
+                prefs.edit().putBoolean(Upload.CAPTURE_ONLY,false).apply();
+                PhotoIntake intake=new PhotoIntake(a);
+                intake.restore(state);
+                android.os.Bundle restored=new android.os.Bundle();
+                intake.save(restored);
+                LibraryChecks.check(intake.inProgress() && restored.getBoolean("intakeLocal")
+                        && !restored.containsKey("model") && restored.getStringArrayList("pendingIntake").size()==2);
+                a.tab=0; a.detail=0; a.draw(false);
+                LibraryChecks.check(a.capture.request()!=null && PreflightChecks.find(a.root,"0 / 1 analyzed")!=null);
+                PreflightChecks.find(a.root,"Capture only").performClick();
+                LibraryChecks.check(a.captureOnly() && a.capture.request()==null);
+                return null;
+            });
+            test.runOnMainSync(check);
+            check.get();
+        } finally {
+            test.runOnMainSync(()->{ a.prefs=previous; a.detail=0; });
+            a.deleteSharedPreferences(scratch);
         }
     }
 

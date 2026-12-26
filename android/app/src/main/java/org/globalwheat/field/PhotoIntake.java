@@ -21,6 +21,7 @@ final class PhotoIntake {
     private static final int CAMERA=10, PICK=11, CAMERA_PERMISSION=13, RETRY_PERMISSION=14;
     private final MainActivity a;
     private long project,session;
+    // Processing marks an open intake. A null request within it means capture only for the whole batch.
     private Parameters options;
     private ImageSettings processing;
     private File cameraFile;
@@ -38,14 +39,18 @@ final class PhotoIntake {
     int unsaved;
 
     PhotoIntake(MainActivity activity) { a=activity; }
+    boolean inProgress() { return processing != null; }
     private String s(String en,String zh) { return a.s(en,zh); }
 
     void save(Bundle state) {
-        if(options==null)return;
+        if(processing==null)return;
         state.putLong("target",project);
         state.putLong("pendingSession",session);
-        state.putString("model",options.model);
-        state.putString("options",options.json());
+        state.putBoolean("intakeLocal",options==null);
+        if (options != null) {
+            state.putString("model",options.model);
+            state.putString("options",options.json());
+        }
         state.putInt("captureEdge", processing.longEdge());
         state.putInt("captureQuality", processing.quality());
         state.putStringArrayList("pendingIntake",new ArrayList<>(pending));
@@ -67,11 +72,12 @@ final class PhotoIntake {
         if(cameraFile!=null)state.putString("camera",cameraFile.getPath());
     }
     void restore(Bundle state) {
-        if(state.getString("model")==null)return;
+        boolean local=state.getBoolean("intakeLocal");
+        if(!local && state.getString("model")==null)return;
         project=state.getLong("target");
         session=state.getLong("pendingSession",a.library.session);
-        options=Parameters.read(state.getString("model"),state.getString("options","{}"));
-        processing = new ImageSettings(state.getInt("captureEdge", options.full ? 3072 : 1008),
+        options=local || a.captureOnly() ? null : Parameters.read(state.getString("model"),state.getString("options","{}"));
+        processing = new ImageSettings(state.getInt("captureEdge", options==null || options.full ? 3072 : 1008),
                 state.getInt("captureQuality", 93));
         if(state.getStringArrayList("pendingIntake") != null) pending=state.getStringArrayList("pendingIntake");
         token=state.getString("intakeToken"); note=state.getString("intakeNote","");
@@ -102,11 +108,11 @@ final class PhotoIntake {
         session=a.library.session;
         ticket = a.field.current(session);
         options=a.capture.request();
-        processing = ImagePreferences.read(a.prefs, options.full || options.perSpike);
+        processing = ImagePreferences.forRequest(options).read(a.prefs);
         a.startActivityForResult(intent,code);
     }
     private boolean promptReady() {
-        if(options != null || committing) {
+        if(inProgress() || committing) {
             a.toast(s("Finish the current photo first.","请先完成当前照片。")); return false;
         }
         FieldRoute.Ticket t = a.field.current(a.library.session);
@@ -114,8 +120,8 @@ final class PhotoIntake {
             a.toast(s("Sampling is complete. Choose a plot to take another photo.","采样已完成，请选择小区以继续拍摄。"));
             a.field.choose(a.library.session); return false;
         }
-        if (a.capture.request().full || a.capture.request().perSpike) return true;
-        Parameters request = a.current(a.model());
+        Parameters request = a.capture.request();
+        if (request == null || request.full || request.perSpike) return true;
         if (!request.needsInput() || request.spec().output() == ModelCatalog.Output.COUNT) return true;
         a.configure(request.model, null);
         return false;
@@ -143,8 +149,7 @@ final class PhotoIntake {
             launch(intent,CAMERA);
         } catch(IOException | RuntimeException e) {
             if(cameraFile!=null)cameraFile.delete();
-            cameraFile=null;
-            options=null;
+            clear();
             a.toast(s("Could not open the camera. Check available storage.","无法打开相机，请检查可用存储空间。"));
         }
     }
@@ -155,13 +160,13 @@ final class PhotoIntake {
             launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),PICK);
         } catch(ActivityNotFoundException e) {
-            options=null;
+            clear();
             a.toast(s("No photo picker available.","没有可用的图片选择器。"));
         }
     }
     void result(int request,int result,Intent data) {
         if (request == PREFLIGHT) {
-            if (options == null || pending.isEmpty()) return;
+            if (processing == null || pending.isEmpty()) return;
             if(result==Activity.RESULT_CANCELED && pending.size()>1) pending.subList(1,pending.size()).clear();
             confirmed = result == Activity.RESULT_OK && data != null ? SourceCrop.unpack(data.getStringExtra("crop")) : null;
             advance = data != null && data.getBooleanExtra("advance",true);
@@ -176,7 +181,7 @@ final class PhotoIntake {
             return;
         }
         if (request != CAMERA && request != PICK) return;
-        if (result != Activity.RESULT_OK || options == null) {
+        if (result != Activity.RESULT_OK || processing == null) {
             if (cameraFile != null) cameraFile.delete();
             clear(); return;
         }
@@ -214,6 +219,7 @@ final class PhotoIntake {
         Intent preview=new Intent(a,PreflightActivity.class).setData(Uri.parse(pending.get(0)))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 .putExtra("zh",a.chinese).putExtra("plot",ticket.plot())
+                .putExtra("captureOnly",options==null)
                 .putExtra("position",FieldPlan.position(ticket.plot(),ticket.metadata(),a.chinese))
                 .putExtra("cameraPhoto",cameraFile!=null)
                 .putExtra("locationEnabled",a.prefs.getBoolean(FieldLocation.ENABLED,false))
@@ -228,7 +234,7 @@ final class PhotoIntake {
         a.startActivityForResult(preview,PREFLIGHT);
     }
 
-    void resumeCommit() { if(committing && options!=null && !pending.isEmpty()) commit(); }
+    void resumeCommit() { if(committing && processing!=null && !pending.isEmpty()) commit(); }
 
     private void commit() {
         Uri uri=Uri.parse(pending.get(0));
@@ -240,7 +246,7 @@ final class PhotoIntake {
                     OriginalLink link=OriginalLink.retain(a,original==null ? uri : Uri.fromFile(original),original==null);
                     CaptureMetadata metadata = PhotoMetadataReader.read(a,uri,original!=null,cameraReturnedAt,cameraFix);
                     a.db.add(project,session,uri,options,processing,link,confirmed,ticket,advance,token,note,metadata,imageSite);
-                    Upload.schedule(a);
+                    if (options != null) Upload.schedule(a);
                 }
             } catch (IOException | RuntimeException e) {
                 error=s("Photo was not saved. Check the current plot and available storage.",
@@ -256,7 +262,7 @@ final class PhotoIntake {
                 pending.remove(0); cameraFile=null; committing=false; confirmed=null; token=null; note=""; imageSite=null;
                 if(message!=null){ clear(); a.toast(message); }
                 else {
-                    if(options!=null && !pending.isEmpty())ticket=a.field.current(session);
+                    if(!pending.isEmpty())ticket=a.field.current(session);
                     inspect();
                 }
                 checkOriginals(); a.draw(true);
@@ -264,7 +270,7 @@ final class PhotoIntake {
         });
     }
     private void clear() {
-        options=null; cameraFile=null; pending.clear(); committing=false; confirmed=null; token=null;
+        processing=null; options=null; cameraFile=null; pending.clear(); committing=false; confirmed=null; token=null;
         note=""; imageSite=null; cameraReturnedAt=0; cameraFix=null;
     }
     private Uri publish(File file) {

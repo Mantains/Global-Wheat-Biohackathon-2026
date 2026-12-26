@@ -11,6 +11,7 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.BufferedWriter;
+import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -54,6 +55,14 @@ final class FieldMapAssets extends WebViewClient {
     }
 
     private ByteArrayInputStream snapshot() throws Exception {
+        // Session IDs start at 1. A sample stays in memory and never touches a real route.
+        if(session==0) {
+            List<FieldRoute.Stop> sample=new java.util.ArrayList<>();
+            try(InputStreamReader reader=new InputStreamReader(assets.open("field-design.csv"),StandardCharsets.UTF_8)) {
+                for(FieldPlan.Plot plot:FieldPlan.parse(reader))sample.add(new FieldRoute.Stop(plot,0));
+            }
+            return encode(sample,"");
+        }
         SQLiteDatabase db=store.getReadableDatabase();
         List<FieldRoute.Stop> stops;
         String current;
@@ -63,6 +72,10 @@ final class FieldMapAssets extends WebViewClient {
             stops=FieldRoute.stops(db,session);
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
+        return encode(stops,current);
+    }
+
+    private static ByteArrayInputStream encode(List<FieldRoute.Stop> stops,String current) throws Exception {
         FieldDesignLayout layout=FieldDesignLayout.build(stops);
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(JsonWriter out=new JsonWriter(new BufferedWriter(new OutputStreamWriter(bytes,StandardCharsets.UTF_8)))) {

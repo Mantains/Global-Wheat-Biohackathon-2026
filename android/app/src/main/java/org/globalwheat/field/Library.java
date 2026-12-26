@@ -71,8 +71,9 @@ final class Library {
         a.block(row,6);
         if(a.tab==3) {
             long images=a.photos.stream().map(Photo::captureId).distinct().count();
-            String counts=a.chinese?images+" 张照片 · "+a.photos.size()+" 次分析":
-                    images+(images==1?" photo":" photos")+" · "+a.photos.size()+(a.photos.size()==1?" analysis":" analyses");
+            long analyses=a.photos.stream().filter(p->!p.local()).count();
+            String counts=a.chinese?images+" 张照片 · "+analyses+" 次分析":
+                    images+(images==1?" photo":" photos")+" · "+analyses+(analyses==1?" analysis":" analyses");
             TextView export=a.button(s("Export entire project","导出整个项目")+"\n"+counts,GREEN,MINT,
                     ()->ProjectExportAction.chooseFolder(a));
             a.block(export,6);
@@ -98,6 +99,7 @@ final class Library {
     }
     String label(String key) {
         if(key.isEmpty())return s("All records","全部记录");
+        if(key.equals("local"))return s("Capture only","仅采集");
         if(key.equals("per-spike"))return s("Spikelets per spike","逐穗小穗计数");
         if(key.equals("profile"))return s("Full profile · SPROUT 2","综合分析 · SPROUT 2");
         if(key.equals("gwhs-profile"))return s("Full profile · GWHS","综合分析 · GWHS");
@@ -142,20 +144,12 @@ final class Library {
             title.setMinHeight(a.dp(48));a.flex(head,title);
             head.addView(a.text(""+counts.getOrDefault("",0),15,GRAY,true));
             a.feedback(head,10);head.setOnClickListener(v->{if(!open)choose(id);else {collapsed=true;a.draw(true);}});
-            if(open)head.addView(a.button(s("Edit","编辑"),GREEN,WHITE,()->{
-                List<String> actions=new ArrayList<>();actions.add(s("Session details","批次详情"));
-                if(counts.isEmpty() && names.size()>1)actions.add(s("Delete empty session","删除空批次"));
-                new AlertDialog.Builder(a).setTitle(entry.getValue()).setItems(actions.toArray(new String[0]),(d,i)->{
-                    if(i==0)edit(id);
-                    else new AlertDialog.Builder(a).setTitle(s("Delete empty session?","删除空批次？")).setMessage(entry.getValue())
-                        .setNegativeButton(s("Cancel","取消"),null).setPositiveButton(s("Delete","删除"),(dialog,w)->{
-                            if(a.db.removeEmpty(a.project,id)){restore();choose(session);}
-                            else a.toast(s("Session is in use.","此批次正在使用中。"));
-                        }).show();
-                }).show();
-            }));
             panel.addView(head);
             if(open) {
+                FieldRoute.Ticket route=a.field.current(id);
+                head.addView(a.button(s("Edit","编辑"),GREEN,WHITE,
+                        ()->sessionActions(entry.getValue(),id,route,counts.isEmpty() && names.size()>1)));
+                if(route.total()>0)panel.addView(a.field.mapButton(id));
                 for(Map.Entry<String,Integer> result:counts.entrySet()) {
                     LinearLayout line=a.row();a.pad(line,18,0);a.round(line,PAPER,10);
                     TextView type=a.text(label(result.getKey()),15,INK,false);type.setMinHeight(a.dp(48));a.flex(line,type);
@@ -165,11 +159,31 @@ final class Library {
                 }
                 LinearLayout links=a.row();
                 a.flex(links,a.button(s("Capture","采集"),GREEN,WHITE,()->{a.tab=0;a.draw(false);}));
-                if(!counts.isEmpty())a.flex(links,a.button(s("Review","查看结果"),GREEN,WHITE,()->{all=false;a.review.clear();a.tab=2;a.draw(false);}));
+                if(counts.getOrDefault("",0)>counts.getOrDefault("local",0))
+                    a.flex(links,a.button(s("Review","查看结果"),GREEN,WHITE,()->{all=false;a.review.clear();a.tab=2;a.draw(false);}));
                 panel.addView(links);
             }
             a.block(panel,10);
         }
+    }
+    private void sessionActions(String name,long id,FieldRoute.Ticket route,boolean canDelete) {
+        boolean planned=route.total()>0;
+        List<String> actions=new ArrayList<>();
+        actions.add(s("Session details","批次详情"));
+        if(canDelete)actions.add(planned ? s("Delete session and plot map","删除批次和小区地图")
+                : s("Delete empty session","删除空批次"));
+        long project=a.project;
+        new AlertDialog.Builder(a).setTitle(name).setItems(actions.toArray(new String[0]),(d,i)->{
+            if(i==0) { edit(id); return; }
+            String message=planned ? name+"\n\n"+s("Permanently delete the map and progress for "+route.total()+" plots?",
+                    "将永久删除地图以及 "+route.total()+" 个小区的采集进度。确定删除？") : name;
+            new AlertDialog.Builder(a).setTitle(actions.get(1)).setMessage(message)
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(s("Delete","删除"),(dialog,w)->{
+                        if(a.db.removeSessionWithoutPhotos(project,id,route.revision())) { restore(); choose(session); }
+                        else a.toast(s("Session changed. Check it again.","批次已变更，请重新检查。"));
+                    }).show();
+        }).show();
     }
     void actions(Photo p) {
         String[] names={s("Edit notes","编辑备注"),s("Move to project / session","移动到项目或批次"),s("Delete record","删除记录")};
@@ -216,7 +230,7 @@ final class Library {
         bar.addView(top);
         List<Photo> editable=new ArrayList<>();
         for(Photo p:items)if(p.editable())editable.add(p);
-        if(!editable.isEmpty()) {
+        if(!a.captureOnly() && !editable.isEmpty()) {
             LinearLayout edits = a.row();
             a.flex(edits, action(s("Edit parameters","编辑参数")+"  ·  "+editable.size(),INK,BRAND,
                     ()->a.editParameters(editable,items.size()-editable.size())));
@@ -230,7 +244,7 @@ final class Library {
         }
         LinearLayout actions=a.row();
         a.flex(actions,action(s("Move","移动"),WHITE,GREEN,()->move(items)));
-        if(!items.isEmpty()){
+        if(!a.captureOnly() && !items.isEmpty() && items.stream().noneMatch(Photo::local)){
             a.gap(actions,6);
             a.flex(actions,action(s("Profile ","综合分析 ")+items.size(),GREEN,MINT,()->a.batch(items)));
         }

@@ -1,5 +1,5 @@
 ---
-name: WheatField Android
+name: WheatVision Android
 about: Report a field issue or propose a change to the Android client
 title: "[Android] "
 ---

@@ -4,7 +4,7 @@
 
 [Production code](../app/src/main/java/org/globalwheat/field/) · [JVM tests](../app/src/test/java/org/globalwheat/field/) · [Device checks](../app/src/androidTest/java/org/globalwheat/field/)
 
-WheatField has one application module. Classes share the `org.globalwheat.field` package and use package-private contracts. Keep those access boundaries when extracting a feature. The table maps current responsibilities to source files.
+WheatVision has one application module. Classes share the `org.globalwheat.field` package and use package-private contracts. Keep those access boundaries when extracting a feature. The table maps current responsibilities to source files.
 
 | Area | Entry points | Contract |
 | --- | --- | --- |
@@ -22,7 +22,9 @@ WheatField has one application module. Classes share the `org.globalwheat.field`
 
 ## State and recovery
 
-A new photo starts in `waiting` or `input` when required examples are absent. Worker claims exclude `input`. Completing the inputs moves the record to `waiting` without creating a job. A worker claims it as `active`. Success produces `done`. Recoverable interruptions can return it to `waiting`. A terminal failure becomes `failed` until the user retries. Check both queue state and existing result files before editing. A partial profile can already have results while waiting. A completed rerun gets a separate record.
+Capture only is the default even before the first Activity starts. A null analysis request during intake means a local capture. The image settings mark a batch in progress. Preserve both in the saved instance state. Store writes the JPEG metadata and state `local` in the original plot transaction. These records have no model or steps. They can be moved, exported or deleted and are excluded from claims, retries, parameter edits and reruns. Upload checks the global mode before scheduling and during work, including manual jobs. On cold start in this mode, reset interrupted `active` jobs to `waiting` before the first worker can claim one. Keep all partial files. This uses the existing schema. Older binaries cannot interpret the new state. For recovery, retain the data and install a corrected build with a higher build code.
+
+A new analysis request starts in `waiting` or `input` when required examples are absent. Worker claims exclude `input`. Completing the inputs moves the record to `waiting` without creating a job. A worker claims it as `active`. Success produces `done`. Recoverable interruptions can return it to `waiting`. A terminal failure becomes `failed` until the user retries. Check both queue state and existing result files before editing. A partial profile can already have results while waiting. A completed rerun gets a separate record.
 
 SQLite transactions protect metadata. Filesystem writes have a separate failure boundary. When changing persistence, test interruptions between the file write and state update, and verify that retries recognize completed passes. Keep coordinates tied to the stored JPEG, including after orientation correction. Never transfer one photo's example coordinates to another.
 

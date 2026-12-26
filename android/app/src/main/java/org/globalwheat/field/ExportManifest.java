@@ -12,13 +12,18 @@ final class ExportManifest {
     private final JSONArray records=new JSONArray();
     private final JSONArray tables=new JSONArray();
     private final Set<String> images=new HashSet<>();
+    private int analyses;
 
     ExportManifest(String project) { this.project=project; }
 
     JSONObject record(Store.Photo p,String image,String mainResult) throws JSONException {
-        Parameters options=p.options();
-        String workflow=options.perSpike?"spikelets_per_spike":options.gwhs()?"gwhs_profile":
-                p.full()?"sprout_profile":"single_model";
+        String workflow="capture_only";
+        if (!p.local()) {
+            Parameters options=p.options();
+            workflow=options.perSpike?"spikelets_per_spike":options.gwhs()?"gwhs_profile":
+                    p.full()?"sprout_profile":"single_model";
+            analyses++;
+        }
         JSONObject record=new JSONObject().put("record_id",p.id()).put("image_id",p.trace().imageId())
                 .put("workflow",workflow).put("state",p.state()).put("image_path",image)
                 .put("raw_result_path",mainResult).put("steps",new JSONArray());
@@ -38,7 +43,7 @@ final class ExportManifest {
 
     String json() throws JSONException {
         return new JSONObject().put("schema_version",1).put("project",project)
-                .put("photo_count",images.size()).put("analysis_count",records.length())
+                .put("photo_count",images.size()).put("analysis_count",analyses)
                 .put("analysis_key","record_id").put("photo_key","image_id")
                 .put("units",new JSONObject().put("bounding_boxes","pixels").put("area_px","pixels")
                         .put("coordinates","WGS84 decimal degrees").put("coverage_fractions","0 to 1"))

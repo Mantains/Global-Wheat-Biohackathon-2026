@@ -1,4 +1,4 @@
-# Working together on WheatField
+# Working together on WheatVision
 
 [简体中文](CONTRIBUTING.zh-CN.md)
 
